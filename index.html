@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>晓寒修图 v1.0.4</title>
+<title>晓寒修图 v1.0.5</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{--bg:#2a2a2a;--panel:#3a3a3a;--panel2:#424242;--line:#1c1c1c;--txt:#e8e8e8;--mut:#a8a8a8;--acc:#31a8ff;--hov:#4c4c4c;--sel:#0d5c99}
@@ -110,7 +110,7 @@ body.screen-full #menubar,body.screen-full #toolbar,body.screen-full #right,body
  .box{max-height:94vh;padding:14px}
 }
 </style></head><body>
-<div id="menubar"><div id="logo">晓寒修图 v1.0.4</div></div>
+<div id="menubar"><div id="logo">晓寒修图 v1.0.5</div></div>
 <div id="options"><span id="optTool">移动工具</span><span id="optBody" class="row" style="flex:1"></span></div>
 <div id="main">
  <div id="toolbar"></div>
@@ -337,7 +337,35 @@ function gradientFeatherAlpha(alpha,w,h,bbox,dir){
   t=Math.max(0,Math.min(1,t));
   out[i]=Math.round(alpha[i]*t)}
  return out}
-if(typeof module!=="undefined"&&module.exports){module.exports={clamp255,hexRgb,rgbHex,applyLUT,lutBrightnessContrast,lutLevels,lutPosterize,curveLUT,adjustHSL,convolve,floodMask,compositePixels,pointInPolygon,polygonBBox,polygonArea,simplifyPoints,polygonMask,featherMask,edgeSnap,inpaintMask,redEyeFix,spongePixel,colorReplacePixel,bezierPoint,pathPolygon,regularPolygon,starPolygon,perspectiveMap,measureDist,similarColor,dilateMask,erodeMask,gradientFeatherAlpha}}
+
+/* ===== v1.0.5 抠图纯函数（可无头测试） ===== */
+function combineAlpha(oldA,newA,mode){const out=new Uint8Array(newA.length);
+ if(!oldA||mode==="new"){out.set(newA);return out}
+ for(let i=0;i<newA.length;i++){const o=oldA[i]||0,n=newA[i];
+  if(mode==="add")out[i]=Math.max(o,n);
+  else if(mode==="subtract")out[i]=Math.round(o*(255-n)/255);
+  else if(mode==="intersect")out[i]=Math.min(o,n);
+  else out[i]=n}
+ return out}
+function smoothAlpha(alpha,w,h,radius){if(radius<=0)return alpha;
+ let a=featherMask(alpha,w,h,radius);
+ for(let i=0;i<a.length;i++)a[i]=a[i]>127?255:0;
+ return featherMask(a,w,h,Math.max(1,Math.round(radius/2)))}
+function contrastAlpha(alpha,amt){const out=new Uint8Array(alpha.length);
+ const k=1+Math.max(-100,Math.min(100,amt))/50;
+ for(let i=0;i<alpha.length;i++)
+  out[i]=clamp255(Math.round((alpha[i]-127.5)*k+127.5));
+ return out}
+function cutoutPixels(d,alpha,mode){let kept=0,cleared=0;
+ for(let i=0;i<alpha.length;i++){const o=i*4,a=alpha[i]/255;
+  if(mode==="keep"){d[o+3]=Math.round(d[o+3]*a);if(a>.5)kept++;else cleared++}
+  else if(mode==="remove"){d[o+3]=Math.round(d[o+3]*(1-a));if(a>.5)cleared++;else kept++}}
+ return{kept,cleared}}
+function alphaBBox(alpha,w,h){let minX=w,minY=h,maxX=-1,maxY=-1,count=0;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(alpha[y*w+x]>127){count++;
+  if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y}
+ return count?{x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1,count}:null}
+if(typeof module!=="undefined"&&module.exports){module.exports={clamp255,hexRgb,rgbHex,applyLUT,lutBrightnessContrast,lutLevels,lutPosterize,curveLUT,adjustHSL,convolve,floodMask,compositePixels,pointInPolygon,polygonBBox,polygonArea,simplifyPoints,polygonMask,featherMask,edgeSnap,inpaintMask,redEyeFix,spongePixel,colorReplacePixel,bezierPoint,pathPolygon,regularPolygon,starPolygon,perspectiveMap,measureDist,similarColor,dilateMask,erodeMask,gradientFeatherAlpha,combineAlpha,smoothAlpha,contrastAlpha,cutoutPixels,alphaBBox}}
 /* ===== 主程序 ===== */
 const $=id=>document.getElementById(id);
 const BLENDS=[["source-over","正常"],["multiply","正片叠底"],["screen","滤色"],["overlay","叠加"],["darken","变暗"],["lighten","变亮"],["color-dodge","颜色减淡"],["color-burn","颜色加深"],["hard-light","强光"],["soft-light","柔光"],["difference","差值"],["exclusion","排除"],["hue","色相"],["saturation","饱和度"],["color","颜色"],["luminosity","明度"]];
@@ -367,7 +395,7 @@ function toolGroupOf(id){return TOOL_GROUPS.find(g=>g.tools.some(t=>t[0]===id))}
 function toolName(id){const t=TOOLS.find(x=>x[0]===id);return t?t[2]:id}
 const S={docW:1024,docH:768,layers:[],active:null,tool:"brush",zoom:1,panX:0,panY:0,
  fg:"#000000",bg:"#ffffff",brushSize:24,hardness:80,brushOpacity:100,tolerance:32,
- sel:null,selMask:null,selAlpha:null,lassoMode:"free",feather:0,antiAlias:true,magWidth:10,magContrast:10,history:[],histIdx:-1,cloneSrc:null,textOpts:{content:"晓寒修图",font:"Microsoft YaHei",size:64,stroke:0,strokeColor:"#ffffff",spacing:0,lineHeight:1.2,align:"left",warp:"none"},
+ sel:null,selMask:null,selAlpha:null,selCombine:"new",cutoutFeather:0,lassoMode:"free",feather:0,antiAlias:true,magWidth:10,magContrast:10,history:[],histIdx:-1,cloneSrc:null,textOpts:{content:"晓寒修图",font:"Microsoft YaHei",size:64,stroke:0,strokeColor:"#ffffff",spacing:0,lineHeight:1.2,align:"left",warp:"none"},
  shapeOpts:{kind:"rect",fill:true,lineWidth:4,radius:20,sides:5,custom:"star"},gradReverse:false,layerSeq:0,docName:"未命名",
  groupSel:{},notes:[],samplers:[],slices:[],paths:[],activePath:-1,viewAngle:0,
  patternKind:"checker",customPattern:null,healSrc:null,historySrcCanvas:null,spongeMode:"saturate",
@@ -495,13 +523,13 @@ function buildOptions(){const b=$("optBody");let h="";
   <label><input type="checkbox" id="shapeFill" ${S.shapeOpts.fill?"checked":""}>填充</label>${optRange("线宽",1,60,S.shapeOpts.lineWidth,"px","shapeLine")}`;
  if(S.tool==="zoom")h=`<button id="zoomIn">放大 +</button><button id="zoomOut">缩小 −</button><button id="zoomFit">适合屏幕</button><button id="zoom100">100%</button>`;
  if(S.tool==="move")h=`<span style="color:var(--mut)">拖拽移动当前图层，方向键微移（Shift=10px）</span>`;
- if(["rectSel","ellipseSel","singleRow","singleCol","objectSel","quickSel","wand"].includes(S.tool))h=`<button id="selAll2">全选 Ctrl+A</button><button id="selNone2">取消选择 Ctrl+D</button><button id="selFill">填充前景 Alt+Del</button><button id="selDel">删除选区内容 Del</button><button id="selInv">反选 Ctrl+Shift+I</button>`;
+ if(["rectSel","ellipseSel","singleRow","singleCol","objectSel","quickSel","wand"].includes(S.tool))h=selCombineBar()+`<button id="selAll2">全选 Ctrl+A</button><button id="selNone2">取消选择 Ctrl+D</button><button id="selFill">填充前景 Alt+Del</button><button id="selDel">删除选区内容 Del</button><button id="selInv">反选 Ctrl+Shift+I</button>`;
  if(S.tool.startsWith("lasso")){h=LASSO_MODES.map(m=>`<button data-lmode="${m[0]}" class="${S.lassoMode===m[0]?"on":""}">${m[1]}</button>`).join("")
   +optRange("羽化",0,100,S.feather,"px","feather")
   +`<label><input type="checkbox" id="aaCheck" ${S.antiAlias?"checked":""}>消除锯齿</label>`;
   if(S.lassoMode==="magnetic")h+=optRange("宽度",1,40,S.magWidth,"px","magWidth")+optRange("对比度",1,100,S.magContrast,"%","magContrast");
   h+=`<span style="color:var(--mut)">${S.lassoMode==="free"?"按住拖动勾选，松开闭合":S.lassoMode==="poly"?"点击定点，双击/回车/点回起点闭合，Esc 取消，退格删点":"点击起点后沿边缘移动自动吸附，双击/回车闭合，Esc 取消"}（Shift+L 切换）</span>`
-  +`<button id="selFill">填充前景</button><button id="selDel">删除选区内容</button><button id="selInv">反选</button><button id="selNone2">取消选择</button>`}
+  +selCombineBar()+`<button id="selFill">填充前景</button><button id="selDel">删除选区内容</button><button id="selInv">反选</button><button id="selNone2">取消选择</button>`}
  if(typeof newToolOptions==="function")h+=newToolOptions();
  b.innerHTML=h;
  b.querySelectorAll("input[type=range]").forEach(r=>r.oninput=()=>{const v=+r.value;r.nextElementSibling.textContent=v+(r.dataset.cb==="tolerance"?"":["brushSize","textSize","shapeLine","feather","magWidth","gradFeather"].includes(r.dataset.cb)?"px":"%");
@@ -516,6 +544,10 @@ function buildOptions(){const b=$("optBody");let h="";
  bind("zoomFit",()=>fitZoom());bind("zoom100",()=>setZoom(1));
  bind("selAll2",selectAll);bind("selNone2",deselect);bind("selFill",()=>fillSelection(S.fg));bind("selDel",deleteSelection);
  bind("selInv",()=>invertSelection());
+ bind("cutoutBtn",cutoutDialog);bind("cutoutQuick",()=>cutoutToLayer());
+ b.querySelectorAll("[data-selmode]").forEach(btn=>btn.onclick=()=>{
+  S.selCombine=btn.dataset.selmode;buildOptions();
+  toast("选区模式："+{new:"新建选区",add:"加选（Shift）",subtract:"减选（Alt）",intersect:"交选（Shift+Alt）"}[S.selCombine])});
  b.querySelectorAll("[data-lmode]").forEach(btn=>btn.onclick=()=>{S.lassoMode=btn.dataset.lmode;
   if(typeof lassoDraft!=="undefined"&&lassoDraft)cancelLasso();
   setTool({free:"lassoFree",poly:"lassoPoly",magnetic:"lassoMag"}[S.lassoMode])});
@@ -546,9 +578,11 @@ function makePathSelection(points,label){const pts=simplifyPoints(points,1.5);
  const bb=polygonBBox(pts);
  let alpha=polygonMask(S.docW,S.docH,pts,S.antiAlias);
  if(S.feather>0)alpha=featherMask(alpha,S.docW,S.docH,S.feather);
+ alpha=applySelCombine(alpha);
  S.selAlpha=alpha;S.selMask=new Uint8Array(S.docW*S.docH);
  let count=0;for(let i=0;i<alpha.length;i++){S.selMask[i]=alpha[i]>127?1:0;if(S.selMask[i])count++}
- S.sel={type:"path",points:pts,x:bb.x,y:bb.y,w:bb.w,h:bb.h};
+ const nb=alphaBBox(alpha,S.docW,S.docH);
+ S.sel=nb?{type:"rect",x:nb.x,y:nb.y,w:nb.w,h:nb.h}:{type:"path",points:pts,x:bb.x,y:bb.y,w:bb.w,h:bb.h};
  toast(label+"选中 "+count+" 像素"+(S.feather>0?"（羽化 "+S.feather+"px）":""));render();return true}
 function featherSelection(){if(!S.sel){toast("先建立选区");return}
  const v=prompt("羽化半径（像素 0-100）",S.feather||10);if(v===null)return;
@@ -634,8 +668,11 @@ function wandSelect(p){const comp=compositeCanvas(),x=comp.getContext("2d");
  let minX=S.docW,minY=S.docH,maxX=0,maxY=0,count=0;
  for(let yy=0;yy<S.docH;yy++)for(let xx=0;xx<S.docW;xx++)if(mask[yy*S.docW+xx]){count++;minX=Math.min(minX,xx);maxX=Math.max(maxX,xx);minY=Math.min(minY,yy);maxY=Math.max(maxY,yy)}
  if(!count){toast("未选中区域");return}
- S.selMask=mask;S.selAlpha=null;S.sel={type:"rect",x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1};
- toast("魔棒选中 "+count+" 像素");render()}
+ let alpha=new Uint8Array(mask.length);
+ for(let i=0;i<mask.length;i++)alpha[i]=mask[i]?255:0;
+ if(S.feather>0)alpha=featherMask(alpha,S.docW,S.docH,S.feather);
+ alpha=applySelCombine(alpha);setSelectionAlpha(alpha);
+ toast("魔棒选中 "+count+" 像素（容差 "+S.tolerance+"）");render()}
 function applyCrop(r){const x=Math.max(0,Math.round(Math.min(r.x,r.x+r.w))),y=Math.max(0,Math.round(Math.min(r.y,r.y+r.h)));
  const w=Math.min(S.docW-x,Math.round(Math.abs(r.w))),h=Math.min(S.docH-y,Math.round(Math.abs(r.h)));
  if(w<2||h<2)return;
@@ -696,9 +733,10 @@ view.addEventListener("pointerdown",e=>{view.setPointerCapture(e.pointerId);
   paintQuickMask(p,p,drag.erase);return}
  if(e.altKey&&BRUSH_LIKE.includes(S.tool)&&!["clone","healBrush"].includes(S.tool)){
   pickColorAt(p,false);return}
- if(S.tool.startsWith("lasso")){lassoDown(p);return}
+ if(S.tool.startsWith("lasso")){captureSelCombine(e);lassoDown(p);return}
+ captureSelCombine(e);
  if(typeof newToolDown==="function"&&newToolDown(e,p))return;
- if(S.tool==="wand"){wandSelect(p);return}
+ if(S.tool==="wand"){captureSelCombine(e);wandSelect(p);return}
  if(S.tool==="bucket"){bucketFill(p);return}
  if(S.tool==="text"){if(!l)return;const x=layerCtx(l);
   x.font=`bold ${S.textOpts.size}px "${S.textOpts.font}"`;x.textBaseline="top";
@@ -706,6 +744,7 @@ view.addEventListener("pointerdown",e=>{view.setPointerCapture(e.pointerId);
   x.fillStyle=S.fg;x.fillText(S.textOpts.content,p.x,p.y);x.restore();
   snapshot("文字图层内容");render();renderLayers();return}
  if(S.tool==="clone"&&e.altKey){S.cloneSrc={x:p.x,y:p.y};buildOptions();toast("仿制图章已取样");return}
+ captureSelCombine(e);
  drag={type:S.tool,start:p,last:p,layer:l,ox:l?l.x:0,oy:l?l.y:0,
   cloneCanvas:S.tool==="clone"?compositeCanvas():null};
  if(BRUSH_LIKE.includes(S.tool)){
@@ -763,11 +802,17 @@ view.addEventListener("pointerup",e=>{activePtrs.delete(e.pointerId);
  if(d.type==="move"){snapshot("移动图层");return}
  if(["rectSel","ellipseSel","singleRow","singleCol"].includes(d.type)){const r=d.rect;
   if(r&&(Math.abs(r.w)>1||Math.abs(r.h)>1)){
+   const _cm=effectiveSelCombine(),_old=_cm!=="new"?currentSelAlpha():null;
    if(d.type==="singleRow")S.sel={type:"rect",x:Math.min(r.x,r.x+r.w),y:Math.round(d.start.y),w:Math.abs(r.w)||S.docW,h:1};
    else if(d.type==="singleCol")S.sel={type:"rect",x:Math.round(d.start.x),y:Math.min(r.y,r.y+r.h),w:1,h:Math.abs(r.h)||S.docH};
    else S.sel={type:d.type==="ellipseSel"?"ellipse":"rect",
     x:Math.min(r.x,r.x+r.w),y:Math.min(r.y,r.y+r.h),w:Math.abs(r.w),h:Math.abs(r.h)};
-   S.selMask=null;S.selAlpha=null}
+   if(_cm!=="new"||S.feather>0){S.selMask=null;S.selAlpha=null;ensureSelMask();
+    let alpha=S.selAlpha;
+    if(S.feather>0)alpha=featherMask(alpha,S.docW,S.docH,S.feather);
+    pendingSelCombine="new";
+    setSelectionAlpha(_old?combineAlpha(_old,alpha,_cm):alpha)}
+   else{S.selMask=null;S.selAlpha=null}}
   render();return}
  if(d.type==="crop"){if(d.rect&&Math.abs(d.rect.w)>4){pendingCrop=d.rect;toast("双击或按 Enter 确认裁剪，Esc 取消")}render();return}
  if(d.type==="shape"&&d.rect){const l=activeLayer(),x=layerCtx(l),r=d.rect;
@@ -1104,8 +1149,8 @@ function flatten(){const c=compositeCanvas(),l=newLayer("背景");
 let penDraft=null,perspQuad=null,patchState=null,rulerLine=null,mixerColor=null,strokeMask=null,healOffset=null;
 function hint(t){return`<span style="color:var(--mut)">${t}</span>`}
 function newToolOptions(){const t=S.tool;let h="";
- if(t==="objectSel")h+=hint("点击物体自动选中相近颜色区域（本地颜色区域生长算法）");
- if(t==="quickSel")h+=hint("按住拖动涂抹要选的区域，自动扩展到相近颜色");
+ if(t==="objectSel")h+=hint("点击物体自动选中相近颜色区域（本地颜色区域生长算法），容差在选项栏调，Shift 加选/Alt 减选");
+ if(t==="quickSel")h+=hint("按住拖动涂抹要选的区域，自动扩展到相近颜色；画笔大小=涂抹范围，Shift 加选/Alt 减选");
  if(t==="perspCrop")h+=hint("依次点击 4 个角点（左上→右上→右下→左下），自动透视校正裁剪")+(perspQuad&&perspQuad.length?`<button id="perspCancel">取消角点（${perspQuad.length}/4）</button>`:"");
  if(t==="slice")h+=hint(`拖拽画切片（已有 ${S.slices.length} 个）`)+`<button id="sliceExport">导出全部切片 PNG</button><button id="sliceClear">清除切片</button>`;
  if(t==="frame")h+=hint("拖拽画画框，再选择图片填入（自动裁切适配）")+(S.frameRect?`<button id="frameFill">选择图片填入画框</button>`:"");
@@ -1130,7 +1175,7 @@ function newToolOptions(){const t=S.tool;let h="";
    curvPen:"点击定点自动生成平滑曲线，回车完成",addAnchor:"点击路径线段添加锚点",delAnchor:"点击锚点删除",
    convertPoint:"点击锚点切换角点/平滑点，拖动方向线调整",pathSelect:"点击路径选中，拖动整体移动",
    directSelect:"拖动锚点/方向线精细调整"}[t]);
-  if(S.paths.length||penDraft)h+=`<button id="pathStroke">描边路径</button><button id="pathFill">填充路径</button><button id="pathSel">路径转选区</button><button id="pathDel">删除路径</button>`}
+  if(S.paths.length||penDraft)h+=selCombineBar()+`<button id="pathStroke">描边路径</button><button id="pathFill">填充路径</button><button id="pathSel">路径转选区</button><button id="pathCutout">路径抠图</button><button id="pathDel">删除路径</button>`}
  if(t.startsWith("shape")){h+=`<label><input type="checkbox" id="shapeFill2" ${S.shapeOpts.fill?"checked":""}>填充</label>`
   +optRange("线宽",1,60,S.shapeOpts.lineWidth,"px","shapeLine");
   if(t==="shapeRound")h+=`<label>圆角半径<input type="range" min="0" max="200" value="${S.shapeOpts.radius}" data-ncb="radius"><span>${S.shapeOpts.radius}px</span></label>`;
@@ -1150,6 +1195,10 @@ function bindNewOptions(b){const bind=(id,fn)=>{const e=$(id);if(e)e.onclick=fn}
  bind("patternDefine",definePattern);
  bind("histSrcInit",()=>setHistorySource(0));bind("histSrcNow",()=>setHistorySource(-1));
  bind("pathStroke",()=>pathOp("stroke"));bind("pathFill",()=>pathOp("fill"));
+ bind("pathCutout",()=>{pathOp("sel");cutoutDialog()});
+ bind("cutoutBtn",cutoutDialog);bind("cutoutQuick",()=>cutoutToLayer());
+ b.querySelectorAll("[data-selmode]").forEach(btn=>btn.onclick=()=>{
+  S.selCombine=btn.dataset.selmode;buildOptions()});
  bind("pathSel",()=>pathOp("sel"));bind("pathDel",()=>{if(S.activePath>=0){S.paths.splice(S.activePath,1);S.activePath=-1;snapshot("删除路径");buildOptions();render()}});
  bind("viewReset",()=>{S.viewAngle=0;applyViewTransform();buildOptions();render()});
  b.querySelectorAll("[data-note]").forEach(btn=>btn.onclick=()=>editNote(+btn.dataset.note));
@@ -1255,7 +1304,10 @@ function setHistorySource(idx){const snap=idx<0?null:S.history[idx];
 /* ===== 笔刷类新工具 ===== */
 function brushStrokeStart(p){strokeMask=null;mixerColor=null;
  if(S.tool==="spotHeal")strokeMask=new Uint8Array(S.docW*S.docH);
- if(S.tool==="quickSel"&&!S.selMask){S.selMask=new Uint8Array(S.docW*S.docH);S.selAlpha=null}
+ if(S.tool==="quickSel"){const keep=(pendingSelCombine==="add"||pendingSelCombine==="intersect"||pendingSelCombine==="subtract");
+  S._quickOld=(keep&&S.sel)?currentSelAlpha():null;
+  S._quickMode=pendingSelCombine;pendingSelCombine="new";
+  S.selMask=new Uint8Array(S.docW*S.docH);S.selAlpha=null}
  if((S.tool==="historyBrush"||S.tool==="artHistory")&&!S.historySrcCanvas)
   setHistorySource(0)}
 function brushStrokeEnd(d){if(d.type==="spotHeal"&&strokeMask){
@@ -1266,7 +1318,11 @@ function brushStrokeEnd(d){if(d.type==="spotHeal"&&strokeMask){
  if(d.type==="quickSel"&&S.selMask){let minX=S.docW,minY=S.docH,maxX=0,maxY=0,count=0;
   for(let yy=0;yy<S.docH;yy++)for(let xx=0;xx<S.docW;xx++)
    if(S.selMask[yy*S.docW+xx]){count++;minX=Math.min(minX,xx);maxX=Math.max(maxX,xx);minY=Math.min(minY,yy);maxY=Math.max(maxY,yy)}
-  if(count)S.sel={type:"rect",x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1};
+  let alpha=new Uint8Array(S.selMask.length);
+  for(let i=0;i<alpha.length;i++)alpha[i]=S.selMask[i]?255:0;
+  if(S.feather>0)alpha=featherMask(alpha,S.docW,S.docH,S.feather);
+  if(S._quickOld)alpha=combineAlpha(S._quickOld,alpha,S._quickMode);
+  S._quickOld=null;setSelectionAlpha(alpha);
   toast("快速选择选中 "+count+" 像素");render()}}
 function pixelBrush(l,p,last,fn){const x=l.canvas.getContext("2d");
  const img=x.getImageData(0,0,S.docW,S.docH),d=img.data,r=S.brushSize/2;
@@ -1375,7 +1431,10 @@ function objectSelect(p){const comp=compositeCanvas(),d=comp.getContext("2d")
  for(let yy=0;yy<S.docH;yy++)for(let xx=0;xx<S.docW;xx++)
   if(mask[yy*S.docW+xx]){count++;minX=Math.min(minX,xx);maxX=Math.max(maxX,xx);minY=Math.min(minY,yy);maxY=Math.max(maxY,yy)}
  if(!count){toast("未选中对象");return}
- S.selMask=mask;S.selAlpha=null;S.sel={type:"rect",x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1};
+ let alpha=new Uint8Array(mask.length);
+ for(let i=0;i<mask.length;i++)alpha[i]=mask[i]?255:0;
+ if(S.feather>0)alpha=featherMask(alpha,S.docW,S.docH,S.feather);
+ alpha=applySelCombine(alpha);setSelectionAlpha(alpha);
  toast("对象选择选中 "+count+" 像素");render()}
 function magicErase(p){const l=activeLayer();if(!l||l.isGroup)return;
  const x=l.canvas.getContext("2d"),img=x.getImageData(0,0,S.docW,S.docH),d=img.data;
@@ -1494,7 +1553,7 @@ function nearestSegment(p){let best=null;
 function pathOp(op){const path=S.paths[S.activePath]||(penDraft?{points:penDraft.points,closed:false}:null);
  if(!path){toast("先用钢笔工具创建路径");return}
  const poly=pathPolygon(path.points,true,24);
- if(op==="sel"){S.feather=0;makePathSelection(poly,"路径转选区");return}
+ if(op==="sel"){makePathSelection(poly,"路径转选区");return}
  const l=activeLayer();if(!l||l.isGroup)return;const x=layerCtx(l);
  x.beginPath();poly.forEach((pt,i)=>i?x.lineTo(pt.x,pt.y):x.moveTo(pt.x,pt.y));x.closePath();
  if(op==="fill"){x.fillStyle=S.fg;x.fill();snapshot("填充路径")}
@@ -2681,28 +2740,50 @@ function formatSupportDialog(){showModal(`<h2>格式支持说明</h2>
  <div class="btns"><button onclick="closeModal()">关闭</button></div>`)}
 /* ===== 选择并遮住 / 存储载入选区 ===== */
 function selectAndMaskDialog(){if(!ensureSelMask()){toast("先建立选区");return}
+ const baseAlpha=currentSelAlpha();
  showModal(`<h2>选择并遮住 / 调整边缘</h2>
+ <p style="color:var(--mut);margin-bottom:8px">实时预览抠图效果（棋盘格=透明），调整后应用到选区，或直接进抠图。</p>
+ <canvas id="smPreview" width="360" height="240" style="width:100%;border:1px solid #555;background:repeating-conic-gradient(#bbb 0 25%,#fff 0 50%) 0 0/16px 16px"></canvas>
  <div class="fld"><label>羽化</label><input type="range" id="smFeather" min="0" max="50" value="0"><span class="val">0</span></div>
  <div class="fld"><label>扩展/收缩</label><input type="range" id="smExpand" min="-20" max="20" value="0"><span class="val">0</span></div>
  <div class="fld"><label>平滑</label><input type="range" id="smSmooth" min="0" max="20" value="0"><span class="val">0</span></div>
+ <div class="fld"><label>边缘对比度</label><input type="range" id="smContrast" min="-100" max="100" value="0"><span class="val">0</span></div>
  <div class="btns"><button onclick="closeModal()">取消</button>
- <button id="smOk" class="on">应用</button></div>`);
- ["smFeather","smExpand","smSmooth"].forEach(id=>{
-  $(id).oninput=e=>e.target.nextElementSibling.textContent=e.target.value});
- $("smOk").onclick=()=>{const feather=+$("smFeather").value,
-   expand=+$("smExpand").value,smooth=+$("smSmooth").value;closeModal();
-  if(expand>0)S.selMask=dilateMask(S.selMask,S.docW,S.docH,expand);
-  if(expand<0)S.selMask=erodeMask(S.selMask,S.docW,S.docH,-expand);
-  let alpha=new Uint8Array(S.docW*S.docH);
-  for(let i=0;i<alpha.length;i++)alpha[i]=S.selMask[i]?255:0;
-  if(smooth>0){alpha=featherMask(alpha,S.docW,S.docH,smooth);
-   for(let i=0;i<alpha.length;i++)alpha[i]=alpha[i]>127?255:0}
+ <button id="smCutout">应用并抠图…</button>
+ <button id="smOk" class="on">应用到选区</button></div>`);
+ const refined=()=>{
+  let alpha=new Uint8Array(baseAlpha);
+  const expand=+$("smExpand").value,smooth=+$("smSmooth").value,
+   feather=+$("smFeather").value,contrast=+$("smContrast").value;
+  if(expand){let mask=new Uint8Array(alpha.length);
+   for(let i=0;i<alpha.length;i++)mask[i]=alpha[i]>127?1:0;
+   mask=expand>0?dilateMask(mask,S.docW,S.docH,expand)
+                :erodeMask(mask,S.docW,S.docH,-expand);
+   alpha=new Uint8Array(alpha.length);
+   for(let i=0;i<alpha.length;i++)alpha[i]=mask[i]?255:0}
+  if(smooth>0)alpha=smoothAlpha(alpha,S.docW,S.docH,smooth);
+  if(contrast)alpha=contrastAlpha(alpha,contrast);
   if(feather>0)alpha=featherMask(alpha,S.docW,S.docH,feather);
-  S.selAlpha=alpha;
-  for(let i=0;i<alpha.length;i++)S.selMask[i]=alpha[i]>127?1:0;
-  const bb=selBBoxFromMask();
-  if(bb)S.sel={type:"rect",x:bb.x,y:bb.y,w:bb.w,h:bb.h};
-  render();toast("已调整选区边缘")}}
+  return alpha};
+ const preview=()=>{
+  ["smFeather","smExpand","smSmooth","smContrast"].forEach(id=>{
+   $(id).nextElementSibling.textContent=$(id).value});
+  const src=activeLayer();if(!src)return;
+  const tmp=mkCanvas(S.docW,S.docH),tx=tmp.getContext("2d");
+  tx.drawImage(src.canvas,src.x,src.y);
+  const img=tx.getImageData(0,0,S.docW,S.docH);
+  cutoutPixels(img.data,refined(),"keep");tx.putImageData(img,0,0);
+  const pv=$("smPreview"),px=pv.getContext("2d");
+  px.clearRect(0,0,pv.width,pv.height);
+  const sc=Math.min(pv.width/S.docW,pv.height/S.docH);
+  px.drawImage(tmp,(pv.width-S.docW*sc)/2,(pv.height-S.docH*sc)/2,
+   S.docW*sc,S.docH*sc)};
+ ["smFeather","smExpand","smSmooth","smContrast"].forEach(id=>{
+  $(id).oninput=preview});
+ preview();
+ const apply=()=>{setSelectionAlpha(refined());render()};
+ $("smOk").onclick=()=>{apply();closeModal();toast("已调整选区边缘")};
+ $("smCutout").onclick=()=>{apply();closeModal();cutoutDialog()}}
 function storeSelection(){if(!ensureSelMask()){toast("先建立选区");return}
  const name=prompt("存储选区名称","选区"+(Object.keys(S.storedSelections).length+1));
  if(!name)return;
@@ -3105,6 +3186,201 @@ function shortcutSettingsDialog(){const rows=Object.entries(customKeys);
   delete customKeys[b.dataset.ksdel];saveCustomKeys();shortcutSettingsDialog()});
  $("ksReset").onclick=()=>{customKeys={};saveCustomKeys();
   shortcutSettingsDialog();toast("已清除全部自定义快捷键")}}
+/* ===== v1.0.5 抠图工作流：选区合并 / 一键抠图 / 换背景 ===== */
+let pendingSelCombine="new";
+function captureSelCombine(e){
+ pendingSelCombine=(e.shiftKey&&e.altKey)?"intersect":
+  e.shiftKey?"add":e.altKey?"subtract":(S.selCombine||"new")}
+function effectiveSelCombine(){
+ return pendingSelCombine!=="new"?pendingSelCombine:(S.selCombine||"new")}
+function currentSelAlpha(){
+ if(!S.sel&&!S.selMask&&!S.selAlpha)return null;
+ if(S.selAlpha)return new Uint8Array(S.selAlpha);
+ if(!ensureSelMask())return null;
+ if(S.selAlpha)return new Uint8Array(S.selAlpha);
+ const a=new Uint8Array(S.docW*S.docH);
+ for(let i=0;i<a.length;i++)a[i]=S.selMask[i]?255:0;
+ return a}
+function applySelCombine(newAlpha){
+ const mode=effectiveSelCombine();pendingSelCombine="new";
+ if(mode==="new")return newAlpha;
+ const old=currentSelAlpha();
+ if(!old)return newAlpha;
+ return combineAlpha(old,newAlpha,mode)}
+function setSelectionAlpha(alpha){
+ S.selAlpha=alpha;
+ S.selMask=new Uint8Array(S.docW*S.docH);
+ for(let i=0;i<alpha.length;i++)S.selMask[i]=alpha[i]>127?1:0;
+ const bb=alphaBBox(alpha,S.docW,S.docH);
+ S.sel=bb?{type:"rect",x:bb.x,y:bb.y,w:bb.w,h:bb.h}:null;
+ return bb}
+function selCombineBar(){
+ const modes=[["new","▢ 新建"],["add","⊕ 加选"],["subtract","⊖ 减选"],["intersect","⊗ 交选"]];
+ return `<span style="color:var(--mut)">选区：</span>`+
+  modes.map(m=>`<button data-selmode="${m[0]}" class="${S.selCombine===m[0]?"on":""}" title="${m[1]}（Shift 加选 / Alt 减选 / Shift+Alt 交选）">${m[1]}</button>`).join("")+
+  `<button id="cutoutBtn" class="on" title="用当前选区抠图：转新图层/删背景/蒙版/换背景">✂ 抠图</button>`+
+  `<button id="cutoutQuick" title="一键把选区内容抠到新图层（透明背景）">一键抠到新图层</button>`}
+function cutoutAlphaOrToast(){
+ const alpha=currentSelAlpha();
+ if(!alpha||!alphaBBox(alpha,S.docW,S.docH)){
+  toast("先用套索/矩形选区/钢笔转选区/魔棒/快速选择建立选区，再抠图");return null}
+ return alpha}
+function refinedCutoutAlpha(feather,smooth,expand,contrast){
+ let alpha=cutoutAlphaOrToast();if(!alpha)return null;
+ if(expand){let mask=new Uint8Array(alpha.length);
+  for(let i=0;i<alpha.length;i++)mask[i]=alpha[i]>127?1:0;
+  mask=expand>0?dilateMask(mask,S.docW,S.docH,expand)
+               :erodeMask(mask,S.docW,S.docH,-expand);
+  alpha=new Uint8Array(alpha.length);
+  for(let i=0;i<alpha.length;i++)alpha[i]=mask[i]?255:0}
+ if(smooth>0)alpha=smoothAlpha(alpha,S.docW,S.docH,smooth);
+ if(contrast)alpha=contrastAlpha(alpha,contrast);
+ if(feather>0)alpha=featherMask(alpha,S.docW,S.docH,feather);
+ return alpha}
+function cutoutToLayer(alpha){
+ alpha=alpha||refinedCutoutAlpha(S.cutoutFeather||0,0,0,0);
+ if(!alpha)return false;
+ const src=activeLayer();
+ if(!src||src.isGroup){toast("先选择要抠图的普通图层");return false}
+ const l=newLayer(src.name+" 抠图");
+ const x=l.canvas.getContext("2d");
+ x.drawImage(src.canvas,src.x,src.y);
+ const img=x.getImageData(0,0,S.docW,S.docH);
+ const r=cutoutPixels(img.data,alpha,"keep");
+ x.putImageData(img,0,0);
+ const i=S.layers.findIndex(v=>v.id===src.id);
+ S.layers.splice(i+1,0,l);S.active=l.id;
+ snapshot("抠图到新图层");renderLayers();render();
+ toast("已抠图到新图层「"+l.name+"」（保留 "+r.kept+" 像素，背景透明，可导出透明 PNG）");
+ return true}
+function cutoutRemoveBg(alpha){
+ alpha=alpha||refinedCutoutAlpha(S.cutoutFeather||0,0,0,0);
+ if(!alpha)return false;
+ const l=activeLayer();
+ if(!l||l.isGroup){toast("先选择要抠图的普通图层");return false}
+ if(l.locked){toast("图层已锁定，先在图层菜单解锁");return false}
+ const x=l.canvas.getContext("2d");
+ const img=x.getImageData(0,0,S.docW,S.docH);
+ const off=document.createElement("canvas");off.width=S.docW;off.height=S.docH;
+ const ox=off.getContext("2d");ox.drawImage(l.canvas,l.x,l.y);
+ const oimg=ox.getImageData(0,0,S.docW,S.docH);
+ const r=cutoutPixels(oimg.data,alpha,"keep");
+ ox.putImageData(oimg,0,0);
+ x.clearRect(0,0,S.docW,S.docH);x.drawImage(off,-l.x,-l.y);
+ snapshot("抠图删除背景");renderLayers();render();
+ toast("已删除选区外背景（保留 "+r.kept+" 像素，透明背景）");
+ return true}
+function cutoutToMask(alpha){
+ alpha=alpha||refinedCutoutAlpha(S.cutoutFeather||0,0,0,0);
+ if(!alpha)return false;
+ const l=activeLayer();
+ if(!l||l.isGroup){toast("先选择要抠图的普通图层");return false}
+ const c=mkCanvas(S.docW,S.docH),x=c.getContext("2d");
+ const img=x.createImageData(S.docW,S.docH);
+ for(let i=0;i<alpha.length;i++){
+  img.data[i*4]=255;img.data[i*4+1]=255;img.data[i*4+2]=255;
+  img.data[i*4+3]=alpha[i]}
+ x.putImageData(img,0,0);
+ l.mask=c;S.editMask=false;
+ snapshot("蒙版抠图（非破坏性）");renderLayers();render();
+ toast("已用选区生成图层蒙版抠图（非破坏性，删蒙版即可恢复原图）");
+ return true}
+function cutoutReplaceBg(kind,alpha){
+ alpha=alpha||refinedCutoutAlpha(S.cutoutFeather||0,0,0,0);
+ if(!alpha)return false;
+ const src=activeLayer();
+ if(!src||src.isGroup){toast("先选择要抠图的普通图层");return false}
+ const finish=bg=>{
+  const i=S.layers.findIndex(v=>v.id===src.id);
+  S.layers.splice(i,0,bg);S.active=src.id;
+  if(!cutoutToMask(alpha)){S.layers.splice(S.layers.indexOf(bg),1);return}
+  snapshot("抠图换背景");renderLayers();render();
+  toast("已换背景（主体蒙版抠图，背景图层在下方，可继续调整）")};
+ if(kind==="image"){
+  pickImageFile(file=>{const img=new Image();
+   img.onload=()=>{const bg=newLayer("新背景（图片）");
+    const bx=bg.canvas.getContext("2d");
+    const sc=Math.max(S.docW/img.width,S.docH/img.height);
+    bx.drawImage(img,(S.docW-img.width*sc)/2,(S.docH-img.height*sc)/2,
+     img.width*sc,img.height*sc);
+    finish(bg)};
+   img.src=URL.createObjectURL(file)});
+  return true}
+ const bg=newLayer(kind==="gradient"?"新背景（渐变）":"新背景（纯色）");
+ const bx=bg.canvas.getContext("2d");
+ if(kind==="gradient"){
+  const g=bx.createLinearGradient(0,0,0,S.docH);
+  g.addColorStop(0,S.fg);g.addColorStop(1,S.bg);bx.fillStyle=g}
+ else bx.fillStyle=S.bg;
+ bx.fillRect(0,0,S.docW,S.docH);
+ finish(bg);return true}
+function exportTransparentPNG(){
+ const c=compositeCanvas();
+ c.toBlob(b=>downloadBlob(b,S.docName+"-透明.png"),"image/png");
+ toast("已导出透明 PNG（无背景图层处为透明）")}
+function cutoutDialog(){
+ if(!cutoutAlphaOrToast())return;
+ showModal(`<h2>✂ 抠图</h2>
+ <p style="color:var(--mut);margin-bottom:8px">当前选区即主体。先调整边缘（实时预览，棋盘格=透明），再选抠图方式。选区可用套索/矩形/钢笔转选区/魔棒/快速选择建立，Shift 加选、Alt 减选、Shift+Alt 交选。</p>
+ <canvas id="coPreview" width="360" height="240" style="width:100%;border:1px solid #555;background:repeating-conic-gradient(#bbb 0 25%,#fff 0 50%) 0 0/16px 16px"></canvas>
+ <div class="fld"><label>羽化</label><input type="range" id="coFeather" min="0" max="50" value="${S.cutoutFeather||0}"><span class="val">${S.cutoutFeather||0}</span></div>
+ <div class="fld"><label>平滑</label><input type="range" id="coSmooth" min="0" max="20" value="0"><span class="val">0</span></div>
+ <div class="fld"><label>扩展/收缩</label><input type="range" id="coExpand" min="-20" max="20" value="0"><span class="val">0</span></div>
+ <div class="fld"><label>边缘对比度</label><input type="range" id="coContrast" min="-100" max="100" value="0"><span class="val">0</span></div>
+ <div class="fld"><label>换背景色</label><span style="color:var(--mut)">纯色用背景色、渐变用前景→背景色（工具栏下方色块可改）</span></div>
+ <div class="btns" style="flex-wrap:wrap">
+ <button id="coLayer" class="on">抠到新图层</button>
+ <button id="coMask">蒙版抠图（非破坏性）</button>
+ <button id="coRemove">删除背景</button>
+ <button id="coBgColor">换纯色背景</button>
+ <button id="coBgGrad">换渐变背景</button>
+ <button id="coBgImg">换图片背景…</button>
+ <button id="coPng">导出透明 PNG</button>
+ <button onclick="closeModal()">取消</button></div>`);
+ const params=()=>({feather:+$("coFeather").value,smooth:+$("coSmooth").value,
+  expand:+$("coExpand").value,contrast:+$("coContrast").value});
+ const alphaNow=()=>{const p=params();
+  return refinedCutoutAlpha(p.feather,p.smooth,p.expand,p.contrast)};
+ const preview=()=>{
+  ["coFeather","coSmooth","coExpand","coContrast"].forEach(id=>{
+   $(id).nextElementSibling.textContent=$(id).value});
+  const alpha=alphaNow();if(!alpha)return;
+  const src=activeLayer();if(!src)return;
+  const tmp=mkCanvas(S.docW,S.docH),tx=tmp.getContext("2d");
+  tx.drawImage(src.canvas,src.x,src.y);
+  const img=tx.getImageData(0,0,S.docW,S.docH);
+  cutoutPixels(img.data,alpha,"keep");tx.putImageData(img,0,0);
+  const pv=$("coPreview"),px=pv.getContext("2d");
+  px.clearRect(0,0,pv.width,pv.height);
+  const sc=Math.min(pv.width/S.docW,pv.height/S.docH);
+  px.drawImage(tmp,(pv.width-S.docW*sc)/2,(pv.height-S.docH*sc)/2,
+   S.docW*sc,S.docH*sc)};
+ ["coFeather","coSmooth","coExpand","coContrast"].forEach(id=>{
+  $(id).oninput=preview});
+ preview();
+ const run=fn=>()=>{const a=alphaNow();if(!a)return;
+  S.cutoutFeather=params().feather;closeModal();fn(a)};
+ $("coLayer").onclick=run(a=>cutoutToLayer(a));
+ $("coMask").onclick=run(a=>cutoutToMask(a));
+ $("coRemove").onclick=run(a=>cutoutRemoveBg(a));
+ $("coBgColor").onclick=run(a=>cutoutReplaceBg("color",a));
+ $("coBgGrad").onclick=run(a=>cutoutReplaceBg("gradient",a));
+ $("coBgImg").onclick=run(a=>cutoutReplaceBg("image",a));
+ $("coPng").onclick=()=>{const a=alphaNow();if(!a)return;
+  const src=activeLayer();if(!src)return;
+  const tmp=mkCanvas(S.docW,S.docH),tx=tmp.getContext("2d");
+  tx.drawImage(src.canvas,src.x,src.y);
+  const img=tx.getImageData(0,0,S.docW,S.docH);
+  cutoutPixels(img.data,a,"keep");tx.putImageData(img,0,0);
+  tmp.toBlob(b=>downloadBlob(b,S.docName+"-抠图透明.png"),"image/png");
+  toast("已导出抠图透明 PNG")}}
+function smoothSelectionDialog(){
+ if(!ensureSelMask()){toast("先建立选区");return}
+ const v=prompt("平滑选区半径（像素 1-20）","3");if(v===null)return;
+ const r=Math.max(1,Math.min(20,Math.round(+v)||0));
+ const alpha=currentSelAlpha();if(!alpha)return;
+ setSelectionAlpha(smoothAlpha(alpha,S.docW,S.docH,r));
+ render();toast("已平滑选区 "+r+"px")}
 /* ===== 右侧图层板块：手机抽屉 / 平板常驻可收起 ===== */
 function setPanel(open){const r=$("right");
  if(innerWidth<=640){r.classList.toggle("show",open);
@@ -3193,6 +3469,15 @@ const MENUS=[
   ["变换选区…","",transformSelectionDialog],
   ["渐变羽化选区…","",selectionGradientFeatherDialog],
   ["选择并遮住 / 调整边缘…","",selectAndMaskDialog],
+  ["平滑选区…","",smoothSelectionDialog],null,
+  ["✂ 抠图…（转新图层/蒙版/删背景/换背景）","",cutoutDialog],
+  ["一键抠图到新图层","",()=>cutoutToLayer()],
+  ["蒙版抠图（非破坏性）","",()=>cutoutToMask()],
+  ["抠图删除背景","",()=>cutoutRemoveBg()],
+  ["抠图换纯色背景","",()=>cutoutReplaceBg("color")],
+  ["抠图换渐变背景","",()=>cutoutReplaceBg("gradient")],
+  ["抠图换图片背景…","",()=>cutoutReplaceBg("image")],
+  ["导出透明 PNG","",exportTransparentPNG],null,
   ["存储选区…","",storeSelection],["载入选区…","",loadSelection]]],
  ["滤镜",[["Camera Raw…","",ADJUST2.cameraRaw],["液化（拖动推移）","",startLiquify],
   ["镜头校正…","",FILTERS2.lensCorrect],null,
@@ -3388,13 +3673,14 @@ function helpDialog(){showModal(`<h2>晓寒修图 使用帮助</h2>
  <p style="margin:10px 0;color:var(--mut)">图层：上移/下移/置顶/置底按钮或拖拽排序（Ctrl+]/Ctrl+[ 上下移）；向下合并 Ctrl+E、合并可见 Ctrl+Shift+E、拼合图像。图层组：新建组后把图层拖到组上入组、拖到面板空白处移出，组可展开折叠、调可见/透明度/混合、整体移动、合并组；Ctrl+G 编组、Ctrl+Shift+G 取消编组。智能对象：图层面板「转智能/置入智能」，双击智能图层编辑内容（缩放/旋转从原始内容重渲染不损画质、替换内容、导出内容），栅格化后可直接绘画；PSD 导出以「组名/图层」「（智能对象）」名称标识，导入按名称恢复组与智能标识（非 PSD 原生结构）。</p>
  <p style="margin:10px 0;color:var(--mut)">选区：所有选区工具统一蚂蚁线流动边框。选区可填充 Alt+Delete、删除 Delete、反选 Ctrl+Shift+I、羽化/扩展/收缩/变换（选择菜单）、剪切 Ctrl+X、拷贝 Ctrl+C、粘贴 Ctrl+V（粘贴为新图层）；移动工具 Alt+拖动选区内移动选区内容，选框工具拖动选区内移动选区框。</p>
  <p style="margin:10px 0;color:var(--mut)">套索工具（L）：自由套索拖动勾选松开闭合；多边形套索点击定点、双击/回车闭合、退格删点；磁性套索点击起点后沿边缘移动自动吸附。Shift+L 切换三种。选项栏可设羽化、消除锯齿；选区可填充（Alt+Delete）、删除（Delete）、反选（Ctrl+Shift+I），选择菜单可羽化选区。顶部菜单可点击展开，也可 Alt+F/E/I/L/S/T/V/H 打开，Esc 或点击外部关闭。</p>
+ <p style="margin:10px 0;color:var(--mut)">抠图工作流：用套索（L）/矩形椭圆选区（M）/钢笔路径转选区（P，选项栏「路径转选区/路径抠图」）/魔棒（W，容差可调）/快速选择（Shift+W 涂抹）/对象选择建立主体选区；加选 Shift、减选 Alt、交选 Shift+Alt，也可在选项栏切换新建/加选/减选/交选模式。选区可羽化、平滑、扩展/收缩（选择菜单），「选择并遮住」实时预览调整边缘。点选项栏「✂ 抠图」或选择菜单抠图项：抠到新图层（透明背景）、蒙版抠图（非破坏性，删蒙版恢复）、删除背景、换纯色/渐变/图片背景、导出透明 PNG。</p>
  <p style="margin:10px 0;color:var(--mut)">自定义快捷键：右击任意按钮 2 下绑定按键，编辑菜单可管理。仿制图章先 Alt+点击取样。手机/平板端：右侧图层板块——手机点右侧「◀ 图层」边签或底部「图层板块」按钮展开抽屉（首次打开自动展开一次），点 ✕/遮罩收起；平板图层板块常驻右侧，可收起/展开。底部按钮上下滑、扫码打开链接；画布双指捏合缩放、单指绘画/选区；图层行长按后拖动排序/入组。</p>
  </div><div class="btns"><button onclick="closeModal()">关闭</button></div>`);
  $("helpSearch").oninput=e=>{const q=e.target.value;
   document.querySelectorAll("#helpBody tr,#helpBody p").forEach(el=>{
    el.style.display=!q||el.textContent.includes(q)?"":"none"})}}
 function aboutDialog(){showModal(`<h2>关于晓寒修图</h2>
- <p style="line-height:1.9;color:var(--mut)">晓寒修图 HTML 版 v1.0.4<br>PS 风格界面，图层修图、调整、滤镜、PSD 读写，单文件离线可用。<br>作者：韩晓寒 · QQ 710013903</p>
+ <p style="line-height:1.9;color:var(--mut)">晓寒修图 HTML 版 v1.0.5<br>PS 风格界面，图层修图、调整、滤镜、PSD 读写，单文件离线可用。<br>作者：韩晓寒 · QQ 710013903</p>
  <div class="btns"><button onclick="closeModal()">关闭</button></div>`)}
 function contactAuthor(){const qq="710013903";
  if(navigator.clipboard)navigator.clipboard.writeText(qq).catch(()=>{});
@@ -3440,7 +3726,8 @@ function scanDialog(){showModal(`<h2>扫码打开</h2>
      requestAnimationFrame(tick)};tick()}
    else toast("浏览器不支持扫码识别，请粘贴链接");
   }).catch(()=>toast("摄像头不可用（需 https 授权），请粘贴链接"))}}
-const DEV_LOG=[["v1.0.4","2026-12-22","PS 2020 快捷键全表补齐并逐键测试：工具 V/M/L/W/C/B/E/G/P/T/I/J/S/H/Z/U/Y/R/O/A、D 默认色、X 交换、Q 快速蒙版（红色覆盖未选区，画笔加选区/橡皮减选区）、F 屏幕模式三档循环；文件 Ctrl+N/O/S/Shift+S、Ctrl+Alt+Shift+W 导出为（PNG/JPG/WebP/GIF/TIFF/PDF/PSD+质量缩放）、Ctrl+W 关闭、Ctrl+Alt+Shift+K 快捷键设置面板（全表搜索+自定义管理）；编辑 Ctrl+Z/Shift+Z、Ctrl+T 自由变换（缩放/旋转/翻转/移动实时预览，智能对象不损画质）、Ctrl+Shift+C 复制合并、Ctrl+Shift+V 原位粘贴；图层 Ctrl+Shift+N/J/E/Shift+E、Ctrl+Alt+G 剪贴蒙版、Ctrl+G/Shift+G 编组取消、Ctrl+]/[ 前后移；选择 Ctrl+A、Ctrl+D 取消选择（蚂蚁线消失、状态清除）、Ctrl+Shift+I 反选、Ctrl+Shift+D 重新选择、Ctrl+点击图层缩略图载入选区；视图 Ctrl++/0/1、Ctrl+R 标尺、Ctrl+' 网格、Ctrl+; 参考线、Tab 隐藏全部面板、Shift+Tab 侧边面板；画笔 [ ] 大小、Shift+[ ] 硬度、Alt+点击任意位置取色。帮助快捷键表与 PS2020 表一致并可搜索。诚实说明：Ctrl+W/Ctrl+N 等浏览器保留组合键在部分浏览器可能被浏览器拦截"],
+const DEV_LOG=[["v1.0.5","2026-12-22","抠图工作流打通：套索/矩形椭圆选区/钢笔路径转选区/魔棒（容差）/快速选择/对象选择建选区后，加选 Shift、减选 Alt、交选 Shift+Alt（选项栏也可切换新建/加选/减选/交选模式，全部选区工具统一）；羽化/平滑/扩展收缩/边缘对比度，选择并遮住改为实时预览（棋盘格透明预览）；一键抠图：抠到新图层（透明背景）、蒙版抠图（非破坏性）、删除背景、换纯色/渐变/图片背景、导出透明 PNG；选择菜单与选区工具选项栏加「✂ 抠图」快捷入口，钢笔选项栏加「路径抠图」"],
+["v1.0.4","2026-12-22","PS 2020 快捷键全表补齐并逐键测试：工具 V/M/L/W/C/B/E/G/P/T/I/J/S/H/Z/U/Y/R/O/A、D 默认色、X 交换、Q 快速蒙版（红色覆盖未选区，画笔加选区/橡皮减选区）、F 屏幕模式三档循环；文件 Ctrl+N/O/S/Shift+S、Ctrl+Alt+Shift+W 导出为（PNG/JPG/WebP/GIF/TIFF/PDF/PSD+质量缩放）、Ctrl+W 关闭、Ctrl+Alt+Shift+K 快捷键设置面板（全表搜索+自定义管理）；编辑 Ctrl+Z/Shift+Z、Ctrl+T 自由变换（缩放/旋转/翻转/移动实时预览，智能对象不损画质）、Ctrl+Shift+C 复制合并、Ctrl+Shift+V 原位粘贴；图层 Ctrl+Shift+N/J/E/Shift+E、Ctrl+Alt+G 剪贴蒙版、Ctrl+G/Shift+G 编组取消、Ctrl+]/[ 前后移；选择 Ctrl+A、Ctrl+D 取消选择（蚂蚁线消失、状态清除）、Ctrl+Shift+I 反选、Ctrl+Shift+D 重新选择、Ctrl+点击图层缩略图载入选区；视图 Ctrl++/0/1、Ctrl+R 标尺、Ctrl+' 网格、Ctrl+; 参考线、Tab 隐藏全部面板、Shift+Tab 侧边面板；画笔 [ ] 大小、Shift+[ ] 硬度、Alt+点击任意位置取色。帮助快捷键表与 PS2020 表一致并可搜索。诚实说明：Ctrl+W/Ctrl+N 等浏览器保留组合键在部分浏览器可能被浏览器拦截"],
 ["v1.0.3","2026-12-22","响应式修复：手机竖屏右侧图层板块改为右侧抽屉，常驻「◀ 图层」边签+底部「图层板块」按钮一键展开/收起，首次打开自动展开一次，点 ✕/遮罩收起；平板（641–1100px）图层板块常驻右侧（230px）可收起/展开，画布随之自适应；菜单栏手机换行、选项栏换行可滚、工具栏触控尺寸加大可纵滑；旋转/窗口宽度变化自动适合屏幕；画布双指捏合缩放平移、单指绘画选区；图层行长按拖拽排序/入组（触屏）"],
 ["v1.0.2","2026-12-22","工具栏按 PS 补全 20 组 60+ 工具（长按/右击子工具菜单、Shift+字母循环）：选框四种、套索三种、对象/快速选择/魔棒、裁剪/透视裁剪/切片/画框、吸管/颜色取样/标尺/注释、修复组五工具、画笔组四工具、仿制/图案图章、历史/艺术历史画笔、橡皮三工具、渐变/油漆桶、模糊/锐化/涂抹、减淡/加深/海绵、钢笔组六工具、文字横竖排+蒙版、路径选择/直接选择、形状六种、抓手/旋转视图、缩放；图层上移/下移/置顶/置底/拖拽排序、向下合并/合并可见/拼合；图层组（新建/拖入拖出/展开折叠/可见透明度混合/组移动/合并组/取消编组，Ctrl+G/Shift+Ctrl+G）；智能对象（转换/置入/双击编辑/缩放旋转不损画质/替换内容/栅格化，PSD 以名称标识保留）；选区蚂蚁线流动动画、选区移动/剪切/复制/粘贴/填充/删除/反选/羽化/扩展收缩/变换选区；渐变羽化（选区渐变羽化五方向、渐变工具边缘羽化、图层蒙版添加/删除/蒙版上绘画/蒙版渐变羽化）。另按 PS 完整清单补：关闭/另存/快速导出、GIF 与图层帧动画 GIF、TIFF/PDF 导出、打印、批处理/图像处理器、画板、格式支持说明；选择并遮住/调整边缘、存储/载入选区；链接图层、剪贴蒙版、矢量蒙版、填充图层、调整图层（亮度对比度/色阶/色相饱和度/黑白/反相，非破坏性）、图层样式（投影/内阴影/描边/斜面浮雕/渐变叠加）、锁定、对齐分布、智能滤镜；自然饱和度/色彩平衡/照片滤镜/通道混合器/可选颜色/渐变映射/阈值、自动色调对比度颜色、Camera Raw 基本调整、灰度/CMYK/Lab/索引模式预览；文字字距行距段落对齐、拱形波浪变形、沿路径排字；动感/径向/表面模糊、磨皮、液化、镜头校正、杂色、查找边缘/风/波浪/旋转扭曲、云彩/镜头光晕；标尺/网格/参考线吸附、动作录制回放。诚实说明：对象选择/内容感知为本地颜色区域与扩散填充算法，非 PS 的 AI 模型；PSD 智能对象/图层组以名称标识往返，非原生结构；后续分期：PSB、PDF 打开、RAW 解码、AI 选择主体/内容感知填充、消失点、完整视频时间轴、变量与完整脚本、CMYK/Lab 完整通道、链接智能对象同步（帮助菜单「后续分期清单」）"],
 ["v1.0.1","2026-12-22","新增套索工具（自由/多边形/磁性，L/Shift+L，羽化/消除锯齿，选区填充/删除/反选打通）；修复顶部菜单点击不了（下拉被菜单栏裁剪）：菜单可点击展开、子项可用、点击外部/Esc 关闭、Alt+字母打开"],
