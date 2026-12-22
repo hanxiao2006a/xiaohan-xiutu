@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>晓寒修图 v1.0.0</title>
+<title>晓寒修图 v1.0.1</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{--bg:#2a2a2a;--panel:#3a3a3a;--panel2:#424242;--line:#1c1c1c;--txt:#e8e8e8;--mut:#a8a8a8;--acc:#31a8ff;--hov:#4c4c4c;--sel:#0d5c99}
@@ -11,11 +11,11 @@ button{font-family:inherit;color:var(--txt);background:var(--panel2);border:1px 
 button:hover{background:var(--hov)}button.on{background:var(--sel);border-color:var(--acc)}
 input,select{background:#232323;color:var(--txt);border:1px solid #111;border-radius:3px;padding:3px 6px;font-size:12px}
 input[type=range]{padding:0;accent-color:var(--acc)}input[type=color]{padding:0;width:34px;height:24px;border:none;background:none;cursor:pointer}
-#menubar{display:flex;align-items:center;background:#1f1f1f;border-bottom:1px solid #000;padding:0 6px;height:34px;flex:none;overflow-x:auto;scrollbar-width:none}
+#menubar{display:flex;align-items:center;background:#1f1f1f;border-bottom:1px solid #000;padding:0 6px;height:34px;flex:none;position:relative;z-index:400;overflow:visible}
 #logo{font-weight:bold;color:var(--acc);margin-right:10px;white-space:nowrap}
 .menu{position:relative;padding:7px 10px;cursor:pointer;white-space:nowrap;border-radius:3px}
 .menu:hover,.menu.open{background:var(--hov)}
-.drop{display:none;position:absolute;top:34px;left:0;background:#383838;border:1px solid #111;min-width:230px;z-index:200;box-shadow:0 6px 18px rgba(0,0,0,.6);padding:4px 0}
+.drop{display:none;position:absolute;top:calc(100% + 2px);left:0;background:#383838;border:1px solid #111;min-width:230px;z-index:200;box-shadow:0 6px 18px rgba(0,0,0,.6);padding:4px 0}
 .menu.open .drop{display:block}
 .drop div{padding:6px 16px 6px 22px;cursor:pointer;display:flex;justify-content:space-between;gap:30px;white-space:nowrap}
 .drop div:hover{background:var(--sel)}.drop .sep{height:1px;background:#222;padding:0;margin:4px 0;cursor:default}
@@ -72,10 +72,10 @@ video#scanVid{width:100%;border-radius:6px;background:#000}
  #right.show{transform:none;box-shadow:-6px 0 24px rgba(0,0,0,.6)}
  #toolbar{width:46px}.tool{width:38px;height:42px}
  #mobileBar{display:flex}body{padding-bottom:56px}
- #options{gap:8px}.menu{padding:7px 7px}
+ #options{gap:8px}.menu{padding:7px 5px;font-size:12px}#logo{font-size:12px;margin-right:4px}
 }
 </style></head><body>
-<div id="menubar"><div id="logo">晓寒修图 v1.0.0</div></div>
+<div id="menubar"><div id="logo">晓寒修图 v1.0.1</div></div>
 <div id="options"><span id="optTool">移动工具</span><span id="optBody" class="row" style="flex:1"></span></div>
 <div id="main">
  <div id="toolbar"></div>
@@ -155,20 +155,63 @@ function compositePixels(layers,w,h){const out=new Uint8ClampedArray(w*h*4);
    if(oa===0)continue;
    for(let c=0;c<3;c++)out[i+c]=(L.data[i+c]*sa+out[i+c]*da*(1-sa))/oa;
    out[i+3]=oa*255}}return out}
-if(typeof module!=="undefined"&&module.exports){module.exports={clamp255,hexRgb,rgbHex,applyLUT,lutBrightnessContrast,lutLevels,lutPosterize,curveLUT,adjustHSL,convolve,floodMask,compositePixels}}
+
+/* ===== 套索纯函数（可无头测试） ===== */
+function pointInPolygon(x,y,pts){let inside=false;
+ for(let i=0,j=pts.length-1;i<pts.length;j=i++){const xi=pts[i].x,yi=pts[i].y,xj=pts[j].x,yj=pts[j].y;
+  if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))inside=!inside}return inside}
+function polygonBBox(pts){let minX=1e9,minY=1e9,maxX=-1e9,maxY=-1e9;
+ for(const p of pts){minX=Math.min(minX,p.x);minY=Math.min(minY,p.y);maxX=Math.max(maxX,p.x);maxY=Math.max(maxY,p.y)}
+ return{x:minX,y:minY,w:maxX-minX,h:maxY-minY}}
+function polygonArea(pts){let a=0;for(let i=0,j=pts.length-1;i<pts.length;j=i++)
+ a+=(pts[j].x+pts[i].x)*(pts[j].y-pts[i].y);return Math.abs(a/2)}
+function simplifyPoints(pts,minDist){if(pts.length<3)return pts.slice();const out=[pts[0]];
+ for(let i=1;i<pts.length;i++){const p=pts[i],q=out[out.length-1];
+  if(Math.hypot(p.x-q.x,p.y-q.y)>=minDist)out.push(p)}
+ if(out.length>2){const f=out[0],l=out[out.length-1];
+  if(Math.hypot(f.x-l.x,f.y-l.y)<minDist)out.pop()}return out}
+function polygonMask(w,h,pts,antiAlias){const alpha=new Uint8Array(w*h);
+ if(pts.length<3)return alpha;const bb=polygonBBox(pts);
+ const x0=Math.max(0,Math.floor(bb.x)),x1=Math.min(w-1,Math.ceil(bb.x+bb.w));
+ const y0=Math.max(0,Math.floor(bb.y)),y1=Math.min(h-1,Math.ceil(bb.y+bb.h));
+ const offs=antiAlias?[[-.25,-.25],[.25,-.25],[-.25,.25],[.25,.25]]:[[0,0]];
+ for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){let hit=0;
+  for(const[ox,oy]of offs)if(pointInPolygon(x+.5+ox,y+.5+oy,pts))hit++;
+  alpha[y*w+x]=Math.round(hit/offs.length*255)}return alpha}
+function featherMask(alpha,w,h,radius){radius=Math.round(radius);
+ if(radius<=0)return alpha;let src=Float32Array.from(alpha),tmp=new Float32Array(w*h);
+ const blurLine=(get,set,n)=>{const pre=new Float32Array(n+1);
+  for(let i=0;i<n;i++)pre[i+1]=pre[i]+get(i);
+  for(let i=0;i<n;i++){const a=Math.max(0,i-radius),b=Math.min(n-1,i+radius);
+   set(i,(pre[b+1]-pre[a])/(b-a+1))}};
+ for(let y=0;y<h;y++)blurLine(i=>src[y*w+i],(i,v)=>tmp[y*w+i]=v,w);
+ const out=new Uint8Array(w*h);
+ for(let x=0;x<w;x++)blurLine(i=>tmp[i*w+x],(i,v)=>out[i*w+x]=clamp255(Math.round(v)),h);
+ return out}
+function edgeSnap(gray,w,h,x,y,radius,contrast){let best=null,bestScore=-1;
+ const x0=Math.max(1,Math.round(x-radius)),x1=Math.min(w-2,Math.round(x+radius));
+ const y0=Math.max(1,Math.round(y-radius)),y1=Math.min(h-2,Math.round(y+radius));
+ for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){
+  const gx=gray[yy*w+xx+1]-gray[yy*w+xx-1],gy=gray[(yy+1)*w+xx]-gray[(yy-1)*w+xx];
+  const grad=Math.hypot(gx,gy),dist=Math.hypot(xx-x,yy-y);
+  const score=grad-dist*2;
+  if(score>bestScore){bestScore=score;best={x:xx,y:yy,grad}}}
+ if(!best||best.grad<contrast)return{x,y,grad:best?best.grad:0,snapped:false};
+ return{x:best.x,y:best.y,grad:best.grad,snapped:true}}
+if(typeof module!=="undefined"&&module.exports){module.exports={clamp255,hexRgb,rgbHex,applyLUT,lutBrightnessContrast,lutLevels,lutPosterize,curveLUT,adjustHSL,convolve,floodMask,compositePixels,pointInPolygon,polygonBBox,polygonArea,simplifyPoints,polygonMask,featherMask,edgeSnap}}
 /* ===== 主程序 ===== */
 const $=id=>document.getElementById(id);
 const BLENDS=[["source-over","正常"],["multiply","正片叠底"],["screen","滤色"],["overlay","叠加"],["darken","变暗"],["lighten","变亮"],["color-dodge","颜色减淡"],["color-burn","颜色加深"],["hard-light","强光"],["soft-light","柔光"],["difference","差值"],["exclusion","排除"],["hue","色相"],["saturation","饱和度"],["color","颜色"],["luminosity","明度"]];
 const TOOLS=[
  ["move","✥","移动工具","V"],["rectSel","⬚","矩形选框","M"],["ellipseSel","◯","椭圆选框","M"],
- ["wand","✦","魔棒工具","W"],["crop","⛶","裁剪工具","C"],["eyedropper","💧","吸管工具","I"],
+ ["lasso","➰","套索工具","L"],["wand","✦","魔棒工具","W"],["crop","⛶","裁剪工具","C"],["eyedropper","💧","吸管工具","I"],
  ["brush","🖌","画笔工具","B"],["eraser","⌫","橡皮擦","E"],["bucket","🪣","油漆桶","G"],
  ["gradient","▦","渐变工具","G"],["clone","⧉","仿制图章","S"],["smudge","☝","涂抹工具","R"],
  ["dodge","☀","减淡工具","O"],["burn","🌑","加深工具","O"],["text","T","文字工具","T"],
  ["shape","▭","形状工具","U"],["hand","✋","抓手工具","H"],["zoom","🔍","缩放工具","Z"]];
 const S={docW:1024,docH:768,layers:[],active:null,tool:"brush",zoom:1,panX:0,panY:0,
  fg:"#000000",bg:"#ffffff",brushSize:24,hardness:80,brushOpacity:100,tolerance:32,
- sel:null,selMask:null,history:[],histIdx:-1,cloneSrc:null,textOpts:{content:"晓寒修图",font:"Microsoft YaHei",size:64,stroke:0,strokeColor:"#ffffff"},
+ sel:null,selMask:null,selAlpha:null,lassoMode:"free",feather:0,antiAlias:true,magWidth:10,magContrast:10,history:[],histIdx:-1,cloneSrc:null,textOpts:{content:"晓寒修图",font:"Microsoft YaHei",size:64,stroke:0,strokeColor:"#ffffff"},
  shapeOpts:{kind:"rect",fill:true,lineWidth:4},gradReverse:false,layerSeq:0,docName:"未命名"};
 const view=$("view"),vctx=view.getContext("2d"),wrap=$("stageWrap");
 function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",2600)}
@@ -205,8 +248,25 @@ function render(){const w=Math.max(1,Math.round(S.docW*S.zoom)),h=Math.max(1,Mat
  if(S.sel){vctx.save();vctx.strokeStyle="#000";vctx.setLineDash([5,4]);vctx.lineWidth=1;
   const s=S.sel;vctx.beginPath();
   if(s.type==="ellipse")vctx.ellipse((s.x+s.w/2)*S.zoom,(s.y+s.h/2)*S.zoom,Math.abs(s.w/2)*S.zoom,Math.abs(s.h/2)*S.zoom,0,0,7);
+  else if(s.type==="path"&&s.points&&s.points.length>1){
+   if(s.inverted)vctx.rect(0,0,S.docW*S.zoom,S.docH*S.zoom);
+   s.points.forEach((pt,i)=>i?vctx.lineTo(pt.x*S.zoom,pt.y*S.zoom):vctx.moveTo(pt.x*S.zoom,pt.y*S.zoom));
+   vctx.closePath()}
   else vctx.rect(s.x*S.zoom,s.y*S.zoom,s.w*S.zoom,s.h*S.zoom);
   vctx.stroke();vctx.strokeStyle="#fff";vctx.lineDashOffset=4;vctx.stroke();vctx.restore()}
+ if(typeof lassoDraft!=="undefined"&&lassoDraft&&lassoDraft.points.length){
+  vctx.save();vctx.strokeStyle="#31a8ff";vctx.lineWidth=1.5;vctx.setLineDash([]);
+  vctx.beginPath();lassoDraft.points.forEach((pt,i)=>i?vctx.lineTo(pt.x*S.zoom,pt.y*S.zoom):vctx.moveTo(pt.x*S.zoom,pt.y*S.zoom));
+  if(lassoDraft.cursor)vctx.lineTo(lassoDraft.cursor.x*S.zoom,lassoDraft.cursor.y*S.zoom);
+  vctx.stroke();vctx.setLineDash([4,4]);vctx.strokeStyle="#fff";
+  const lp=lassoDraft.cursor||lassoDraft.points[lassoDraft.points.length-1];
+  vctx.beginPath();vctx.moveTo(lp.x*S.zoom,lp.y*S.zoom);
+  vctx.lineTo(lassoDraft.points[0].x*S.zoom,lassoDraft.points[0].y*S.zoom);vctx.stroke();
+  vctx.setLineDash([]);vctx.fillStyle="#fff";vctx.strokeStyle="#31a8ff";
+  lassoDraft.points.forEach(pt=>{vctx.fillRect(pt.x*S.zoom-2.5,pt.y*S.zoom-2.5,5,5);
+   vctx.strokeRect(pt.x*S.zoom-2.5,pt.y*S.zoom-2.5,5,5)});
+  vctx.beginPath();vctx.arc(lassoDraft.points[0].x*S.zoom,lassoDraft.points[0].y*S.zoom,7,0,7);vctx.stroke();
+  vctx.restore()}
  if(drag&&drag.preview)drag.preview(vctx);
  $("stDoc").textContent=S.docName+" · "+S.docW+"×"+S.docH+" px";
  $("stZoom").textContent="缩放 "+Math.round(S.zoom*100)+"%";
@@ -226,8 +286,10 @@ function renderLayers(){const box=$("layers");box.innerHTML="";$("layerCount").t
   box.appendChild(d)});
  const a=activeLayer();if(a){$("layerOpacity").value=Math.round(a.opacity*100);
   $("layerOpacityVal").textContent=Math.round(a.opacity*100)+"%";$("layerBlend").value=a.blend}}
-function setTool(t){S.tool=t;document.querySelectorAll(".tool").forEach(el=>el.classList.toggle("on",el.dataset.tool===t));
- $("optTool").textContent=(TOOLS.find(x=>x[0]===t)||[])[2]||t;buildOptions();
+const LASSO_MODES=[["free","自由套索"],["poly","多边形套索"],["magnetic","磁性套索"]];
+function setTool(t){if(t!=="lasso"&&typeof lassoDraft!=="undefined"&&lassoDraft)cancelLasso();
+ S.tool=t;document.querySelectorAll(".tool").forEach(el=>el.classList.toggle("on",el.dataset.tool===t));
+ $("optTool").textContent=t==="lasso"?("套索工具·"+LASSO_MODES.find(m=>m[0]===S.lassoMode)[1]):((TOOLS.find(x=>x[0]===t)||[])[2]||t);buildOptions();
  view.style.cursor=t==="hand"?"grab":t==="zoom"?"zoom-in":"crosshair"}
 function optRange(label,min,max,val,unit,cb){return`<label>${label}<input type="range" min="${min}" max="${max}" value="${val}" data-cb="${cb}"><span>${val}${unit}</span></label>`}
 function buildOptions(){const b=$("optBody");let h="";
@@ -245,17 +307,29 @@ function buildOptions(){const b=$("optBody");let h="";
   <label><input type="checkbox" id="shapeFill" ${S.shapeOpts.fill?"checked":""}>填充</label>${optRange("线宽",1,60,S.shapeOpts.lineWidth,"px","shapeLine")}`;
  if(S.tool==="zoom")h=`<button id="zoomIn">放大 +</button><button id="zoomOut">缩小 −</button><button id="zoomFit">适合屏幕</button><button id="zoom100">100%</button>`;
  if(S.tool==="move")h=`<span style="color:var(--mut)">拖拽移动当前图层，方向键微移（Shift=10px）</span>`;
- if(["rectSel","ellipseSel"].includes(S.tool))h=`<button id="selAll2">全选 Ctrl+A</button><button id="selNone2">取消选择 Ctrl+D</button><button id="selFill">填充前景 Alt+Del</button><button id="selDel">删除选区内容 Del</button>`;
+ if(["rectSel","ellipseSel"].includes(S.tool))h=`<button id="selAll2">全选 Ctrl+A</button><button id="selNone2">取消选择 Ctrl+D</button><button id="selFill">填充前景 Alt+Del</button><button id="selDel">删除选区内容 Del</button><button id="selInv">反选 Ctrl+Shift+I</button>`;
+ if(S.tool==="lasso"){h=LASSO_MODES.map(m=>`<button data-lmode="${m[0]}" class="${S.lassoMode===m[0]?"on":""}">${m[1]}</button>`).join("")
+  +optRange("羽化",0,100,S.feather,"px","feather")
+  +`<label><input type="checkbox" id="aaCheck" ${S.antiAlias?"checked":""}>消除锯齿</label>`;
+  if(S.lassoMode==="magnetic")h+=optRange("宽度",1,40,S.magWidth,"px","magWidth")+optRange("对比度",1,100,S.magContrast,"%","magContrast");
+  h+=`<span style="color:var(--mut)">${S.lassoMode==="free"?"按住拖动勾选，松开闭合":S.lassoMode==="poly"?"点击定点，双击/回车/点回起点闭合，Esc 取消，退格删点":"点击起点后沿边缘移动自动吸附，双击/回车闭合，Esc 取消"}（Shift+L 切换）</span>`
+  +`<button id="selFill">填充前景</button><button id="selDel">删除选区内容</button><button id="selInv">反选</button><button id="selNone2">取消选择</button>`}
  b.innerHTML=h;
- b.querySelectorAll("input[type=range]").forEach(r=>r.oninput=()=>{const v=+r.value;r.nextElementSibling.textContent=v+(r.dataset.cb==="tolerance"?"":r.dataset.cb.includes("Size")||r.dataset.cb==="brushSize"||r.dataset.cb==="shapeLine"?"px":"%");
+ b.querySelectorAll("input[type=range]").forEach(r=>r.oninput=()=>{const v=+r.value;r.nextElementSibling.textContent=v+(r.dataset.cb==="tolerance"?"":["brushSize","textSize","shapeLine","feather","magWidth"].includes(r.dataset.cb)?"px":"%");
   if(r.dataset.cb==="brushSize")S.brushSize=v;if(r.dataset.cb==="hardness")S.hardness=v;
   if(r.dataset.cb==="brushOpacity")S.brushOpacity=v;if(r.dataset.cb==="tolerance")S.tolerance=v;
   if(r.dataset.cb==="textSize")S.textOpts.size=v;if(r.dataset.cb==="textStroke")S.textOpts.stroke=v;
-  if(r.dataset.cb==="shapeLine")S.shapeOpts.lineWidth=v});
+  if(r.dataset.cb==="shapeLine")S.shapeOpts.lineWidth=v;
+  if(r.dataset.cb==="feather")S.feather=v;if(r.dataset.cb==="magWidth")S.magWidth=v;
+  if(r.dataset.cb==="magContrast")S.magContrast=v});
  const bind=(id,fn)=>{const e=$(id);if(e)e.onclick=fn};
  bind("zoomIn",()=>setZoom(S.zoom*1.25));bind("zoomOut",()=>setZoom(S.zoom/1.25));
  bind("zoomFit",()=>fitZoom());bind("zoom100",()=>setZoom(1));
  bind("selAll2",selectAll);bind("selNone2",deselect);bind("selFill",()=>fillSelection(S.fg));bind("selDel",deleteSelection);
+ bind("selInv",()=>invertSelection());
+ b.querySelectorAll("[data-lmode]").forEach(btn=>btn.onclick=()=>{S.lassoMode=btn.dataset.lmode;
+  if(typeof lassoDraft!=="undefined"&&lassoDraft)cancelLasso();setTool("lasso")});
+ const aa=$("aaCheck");if(aa)aa.onchange=()=>S.antiAlias=aa.checked;
  const tc=$("txtContent");if(tc)tc.oninput=()=>S.textOpts.content=tc.value;
  const tf=$("txtFont");if(tf)tf.onchange=()=>S.textOpts.font=tf.value;
  const ts=$("txtStrokeColor");if(ts)ts.oninput=()=>S.textOpts.strokeColor=ts.value;
@@ -265,15 +339,58 @@ function buildOptions(){const b=$("optBody");let h="";
 function setZoom(z,cx,cy){const r=wrap.getBoundingClientRect();cx=cx??r.width/2;cy=cy??r.height/2;
  const nz=Math.min(16,Math.max(.02,z)),k=nz/S.zoom;
  S.panX=cx-(cx-S.panX)*k;S.panY=cy-(cy-S.panY)*k;S.zoom=nz;render()}
-function selectAll(){S.sel={type:"rect",x:0,y:0,w:S.docW,h:S.docH};S.selMask=null;render()}
-function deselect(){S.sel=null;S.selMask=null;render()}
+function selectAll(){S.sel={type:"rect",x:0,y:0,w:S.docW,h:S.docH};S.selMask=null;S.selAlpha=null;render()}
+function deselect(){S.sel=null;S.selMask=null;S.selAlpha=null;render()}
 function clipSelection(ctx){if(!S.sel)return false;ctx.beginPath();const s=S.sel;
  if(s.type==="ellipse")ctx.ellipse(s.x+s.w/2,s.y+s.h/2,Math.abs(s.w/2),Math.abs(s.h/2),0,0,7);
+ else if(s.type==="path"&&s.points&&s.points.length>1){
+  if(s.inverted)ctx.rect(0,0,S.docW,S.docH);
+  s.points.forEach((pt,i)=>i?ctx.lineTo(pt.x,pt.y):ctx.moveTo(pt.x,pt.y));ctx.closePath();
+  ctx.clip(s.inverted?"evenodd":"nonzero");return true}
  else ctx.rect(s.x,s.y,s.w,s.h);ctx.clip();return true}
-function fillSelection(color){const l=activeLayer();if(!l)return;const x=l.canvas.getContext("2d");
+function makePathSelection(points,label){const pts=simplifyPoints(points,1.5);
+ if(pts.length<3||polygonArea(pts)<4){toast("选区太小，已取消");return false}
+ const bb=polygonBBox(pts);
+ let alpha=polygonMask(S.docW,S.docH,pts,S.antiAlias);
+ if(S.feather>0)alpha=featherMask(alpha,S.docW,S.docH,S.feather);
+ S.selAlpha=alpha;S.selMask=new Uint8Array(S.docW*S.docH);
+ let count=0;for(let i=0;i<alpha.length;i++){S.selMask[i]=alpha[i]>127?1:0;if(S.selMask[i])count++}
+ S.sel={type:"path",points:pts,x:bb.x,y:bb.y,w:bb.w,h:bb.h};
+ toast(label+"选中 "+count+" 像素"+(S.feather>0?"（羽化 "+S.feather+"px）":""));render();return true}
+function featherSelection(){if(!S.sel){toast("先建立选区");return}
+ const v=prompt("羽化半径（像素 0-100）",S.feather||10);if(v===null)return;
+ const r=Math.max(0,Math.min(100,Math.round(+v)||0));S.feather=r;
+ let alpha=S.selAlpha;
+ if(!alpha){alpha=new Uint8Array(S.docW*S.docH);
+  if(S.selMask)for(let i=0;i<alpha.length;i++)alpha[i]=S.selMask[i]?255:0;
+  else if(S.sel.type==="path")alpha=polygonMask(S.docW,S.docH,S.sel.points,S.antiAlias);
+  else{const s=S.sel;for(let y=0;y<S.docH;y++)for(let x=0;x<S.docW;x++){
+   let inside;if(s.type==="ellipse"){const dx=(x-s.x-s.w/2)/(s.w/2),dy=(y-s.y-s.h/2)/(s.h/2);inside=dx*dx+dy*dy<=1}
+   else inside=x>=s.x&&x<s.x+s.w&&y>=s.y&&y<s.y+s.h;alpha[y*S.docW+x]=inside?255:0}}}
+ S.selAlpha=featherMask(alpha,S.docW,S.docH,r);
+ S.selMask=new Uint8Array(S.docW*S.docH);
+ for(let i=0;i<alpha.length;i++)S.selMask[i]=S.selAlpha[i]>127?1:0;
+ if(S.tool==="lasso")buildOptions();render();toast("已羽化选区 "+r+"px")}
+function selAlphaApply(l,fn){const x=l.canvas.getContext("2d");
+ const img=x.getImageData(0,0,S.docW,S.docH),d=img.data;
+ for(let dy=0;dy<S.docH;dy++)for(let dx=0;dx<S.docW;dx++){
+  const a=S.selAlpha[dy*S.docW+dx]/255;if(a<=0)continue;
+  const lx=Math.round(dx-l.x),ly=Math.round(dy-l.y);
+  if(lx<0||ly<0||lx>=S.docW||ly>=S.docH)continue;
+  fn(d,(ly*S.docW+lx)*4,a)}
+ x.putImageData(img,0,0)}
+function fillSelection(color){const l=activeLayer();if(!l)return;
+ if(S.selAlpha){const[R,G,B]=hexRgb(color),op=S.brushOpacity/100;
+  selAlphaApply(l,(d,o,a)=>{const t=a*op;
+   d[o]=R*t+d[o]*(1-t);d[o+1]=G*t+d[o+1]*(1-t);d[o+2]=B*t+d[o+2]*(1-t);
+   d[o+3]=Math.max(d[o+3],255*t)});
+  snapshot("填充选区");render();renderLayers();return}
+ const x=l.canvas.getContext("2d");
  x.save();x.translate(-l.x,-l.y);clipSelection(x);x.globalAlpha=S.brushOpacity/100;
  x.fillStyle=color;x.fillRect(0,0,S.docW,S.docH);x.restore();snapshot("填充选区");render();renderLayers()}
 function deleteSelection(){const l=activeLayer();if(!l||!S.sel){toast("先建立选区");return}
+ if(S.selAlpha){selAlphaApply(l,(d,o,a)=>{d[o+3]*=(1-a)});
+  snapshot("删除选区内容");render();renderLayers();return}
  const x=l.canvas.getContext("2d");x.save();x.translate(-l.x,-l.y);clipSelection(x);
  x.clearRect(0,0,S.docW,S.docH);x.restore();snapshot("删除选区内容");render();renderLayers()}
 /* ===== 指针工具 ===== */
@@ -317,18 +434,57 @@ function wandSelect(p){const comp=compositeCanvas(),x=comp.getContext("2d");
  let minX=S.docW,minY=S.docH,maxX=0,maxY=0,count=0;
  for(let yy=0;yy<S.docH;yy++)for(let xx=0;xx<S.docW;xx++)if(mask[yy*S.docW+xx]){count++;minX=Math.min(minX,xx);maxX=Math.max(maxX,xx);minY=Math.min(minY,yy);maxY=Math.max(maxY,yy)}
  if(!count){toast("未选中区域");return}
- S.selMask=mask;S.sel={type:"rect",x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1};
+ S.selMask=mask;S.selAlpha=null;S.sel={type:"rect",x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1};
  toast("魔棒选中 "+count+" 像素");render()}
 function applyCrop(r){const x=Math.max(0,Math.round(Math.min(r.x,r.x+r.w))),y=Math.max(0,Math.round(Math.min(r.y,r.y+r.h)));
  const w=Math.min(S.docW-x,Math.round(Math.abs(r.w))),h=Math.min(S.docH-y,Math.round(Math.abs(r.h)));
  if(w<2||h<2)return;
  S.layers.forEach(l=>{const c=mkCanvas(w,h);c.getContext("2d").drawImage(l.canvas,x-l.x,y-l.y,w,h,0,0,w,h);l.canvas=c;l.x=0;l.y=0});
  S.docW=w;S.docH=h;deselect();snapshot("裁剪");fitZoom();renderLayers()}
+/* ===== 套索工具 ===== */
+let lassoDraft=null;
+function cancelLasso(){lassoDraft=null;render()}
+function closeLasso(){if(!lassoDraft)return;const d=lassoDraft;lassoDraft=null;
+ const label={free:"自由套索",poly:"多边形套索",magnetic:"磁性套索"}[d.mode];
+ makePathSelection(d.points,label);render()}
+function lassoGray(){const comp=compositeCanvas(),x=comp.getContext("2d");
+ const d=x.getImageData(0,0,S.docW,S.docH).data,gray=new Uint8Array(S.docW*S.docH);
+ for(let i=0;i<gray.length;i++){const o=i*4;
+  gray[i]=Math.round(d[o]*.299+d[o+1]*.587+d[o+2]*.114)}return gray}
+function magPoint(p){const s=edgeSnap(lassoDraft.gray,S.docW,S.docH,p.x,p.y,S.magWidth,S.magContrast);
+ return{x:s.x,y:s.y}}
+function lassoNearStart(p){if(!lassoDraft||lassoDraft.points.length<3)return false;
+ const s=lassoDraft.points[0];
+ return Math.hypot(p.x-s.x,p.y-s.y)<=Math.max(6,10/S.zoom)}
+function lassoDown(p){const mode=S.lassoMode;
+ if(mode==="free"){lassoDraft={mode,points:[{x:p.x,y:p.y}],cursor:p};
+  drag={type:"lassoFree"};render();return}
+ if(!lassoDraft){lassoDraft={mode,points:[],cursor:p,
+   gray:mode==="magnetic"?lassoGray():null};
+  lassoDraft.points.push(mode==="magnetic"?magPoint(p):{x:p.x,y:p.y});
+  toast(mode==="poly"?"多边形套索：继续点击定点，双击/回车闭合":"磁性套索：沿边缘移动，双击/回车闭合");
+  render();return}
+ if(lassoNearStart(p)){closeLasso();return}
+ lassoDraft.points.push(mode==="magnetic"?magPoint(p):{x:p.x,y:p.y});
+ lassoDraft.cursor=p;render()}
+function lassoMove(p){if(!lassoDraft)return;lassoDraft.cursor=p;
+ const last=lassoDraft.points[lassoDraft.points.length-1];
+ if(lassoDraft.mode==="free"){
+  if(Math.hypot(p.x-last.x,p.y-last.y)>=Math.max(1.5,3/S.zoom))
+   lassoDraft.points.push({x:p.x,y:p.y})}
+ else if(lassoDraft.mode==="magnetic"){
+  const spacing=Math.max(4,S.magWidth*.7);
+  if(Math.hypot(p.x-last.x,p.y-last.y)>=spacing){
+   const sp=magPoint(p);
+   if(Math.hypot(sp.x-last.x,sp.y-last.y)>=2)lassoDraft.points.push(sp);
+   lassoDraft.cursor=sp}}
+ render()}
 view.addEventListener("pointerdown",e=>{view.setPointerCapture(e.pointerId);const p=docPos(e),l=activeLayer();
  if(e.button===1||S.tool==="hand"||spaceDown){drag={type:"pan",sx:e.clientX,sy:e.clientY,px:S.panX,py:S.panY};return}
  if(S.tool==="zoom"){setZoom(S.zoom*(e.altKey?.5:2),p.sx,p.sy);return}
  if(S.tool==="eyedropper"){const comp=compositeCanvas(),d=comp.getContext("2d").getImageData(Math.max(0,Math.min(S.docW-1,p.x|0)),Math.max(0,Math.min(S.docH-1,p.y|0)),1,1).data;
   const hex=rgbHex(d[0],d[1],d[2]);if(e.altKey)setBg(hex);else setFg(hex);toast("取色 "+hex);return}
+ if(S.tool==="lasso"){lassoDown(p);return}
  if(S.tool==="wand"){wandSelect(p);return}
  if(S.tool==="bucket"){bucketFill(p);return}
  if(S.tool==="text"){if(!l)return;const x=layerCtx(l);
@@ -350,6 +506,7 @@ view.addEventListener("pointermove",e=>{const p=docPos(e);
   bc.style.display="block";const d=S.brushSize*S.zoom;
   bc.style.width=bc.style.height=d+"px";bc.style.left=(p.sx-d/2)+"px";bc.style.top=(p.sy-d/2)+"px";
  }else bc.style.display="none";
+ if(S.tool==="lasso"&&lassoDraft&&(lassoDraft.mode!=="free"||drag)){lassoMove(p);if(!drag)return}
  if(!drag)return;
  if(drag.type==="pan"){S.panX=drag.px+e.clientX-drag.sx;S.panY=drag.py+e.clientY-drag.sy;render();return}
  if(drag.type==="move"&&drag.layer){drag.layer.x=drag.ox+(p.x-drag.start.x);drag.layer.y=drag.oy+(p.y-drag.start.y);render();return}
@@ -365,12 +522,13 @@ view.addEventListener("pointermove",e=>{const p=docPos(e);
    ctx.stroke();ctx.restore()};render()}
 });
 view.addEventListener("pointerup",e=>{if(!drag)return;const p=docPos(e),d=drag;drag=null;
+ if(d.type==="lassoFree"){closeLasso();return}
  if(["brush","eraser","clone","smudge","dodge","burn"].includes(d.type)){
   snapshot({brush:"画笔",eraser:"橡皮擦",clone:"仿制图章",smudge:"涂抹",dodge:"减淡",burn:"加深"}[d.type]);renderLayers();return}
  if(d.type==="move"){snapshot("移动图层");return}
  if(d.type==="rectSel"||d.type==="ellipseSel"){const r=d.rect;
   if(r&&Math.abs(r.w)>2&&Math.abs(r.h)>2){S.sel={type:d.type==="ellipseSel"?"ellipse":"rect",
-   x:Math.min(r.x,r.x+r.w),y:Math.min(r.y,r.y+r.h),w:Math.abs(r.w),h:Math.abs(r.h)};S.selMask=null}
+   x:Math.min(r.x,r.x+r.w),y:Math.min(r.y,r.y+r.h),w:Math.abs(r.w),h:Math.abs(r.h)};S.selMask=null;S.selAlpha=null}
   render();return}
  if(d.type==="crop"){if(d.rect&&Math.abs(d.rect.w)>4){pendingCrop=d.rect;toast("双击或按 Enter 确认裁剪，Esc 取消")}render();return}
  if(d.type==="shape"&&d.rect){const l=activeLayer(),x=layerCtx(l),r=d.rect;
@@ -386,7 +544,8 @@ view.addEventListener("pointerup",e=>{if(!drag)return;const p=docPos(e),d=drag;d
   x.fillStyle=g;x.fillRect(0,0,S.docW,S.docH);x.restore();
   snapshot("渐变填充");render();renderLayers();return}
  render()});
-view.addEventListener("dblclick",()=>{if(pendingCrop){applyCrop(pendingCrop);pendingCrop=null}});
+view.addEventListener("dblclick",()=>{if(lassoDraft&&lassoDraft.mode!=="free"){closeLasso();return}
+ if(pendingCrop){applyCrop(pendingCrop);pendingCrop=null}});
 let pendingCrop=null,spaceDown=false;
 wrap.addEventListener("wheel",e=>{e.preventDefault();const r=wrap.getBoundingClientRect();
  if(e.ctrlKey)setZoom(S.zoom*(e.deltaY<0?1.15:1/1.15),e.clientX-r.left,e.clientY-r.top);
@@ -690,8 +849,11 @@ const MENUS=[
  ["图层",[["新建图层","Ctrl+Shift+N",addLayer],["复制图层","Ctrl+J",dupLayer],
   ["删除图层","",delLayer],["上移一层","",()=>moveLayer(1)],["下移一层","",()=>moveLayer(-1)],
   ["向下合并","Ctrl+E",mergeDown],["拼合图像","",flatten]]],
- ["选择",[["全选","Ctrl+A",selectAll],["取消选择","Ctrl+D",deselect],
-  ["反选","Ctrl+Shift+I",invertSelection]]],
+ ["选择",[["自由套索","L",()=>{S.lassoMode="free";setTool("lasso")}],
+  ["多边形套索","Shift+L",()=>{S.lassoMode="poly";setTool("lasso")}],
+  ["磁性套索","Shift+L",()=>{S.lassoMode="magnetic";setTool("lasso")}],null,
+  ["全选","Ctrl+A",selectAll],["取消选择","Ctrl+D",deselect],
+  ["反选","Ctrl+Shift+I",invertSelection],["羽化选区…","",featherSelection]]],
  ["滤镜",[["高斯模糊…","",FILTERS.blur],["锐化","",FILTERS.sharpen],["浮雕","",FILTERS.emboss],
   ["马赛克…","",FILTERS.mosaic],["油画","",FILTERS.oil],["素描","",FILTERS.sketch]]],
  ["视图",[["放大","Ctrl++",()=>setZoom(S.zoom*1.25)],["缩小","Ctrl+-",()=>setZoom(S.zoom/1.25)],
@@ -700,12 +862,23 @@ const MENUS=[
  ["帮助",[["使用帮助 / 快捷键表","F1",helpDialog],["联系作者 QQ 710013903","",contactAuthor],
   ["一键分享","",shareDialog],["关于晓寒修图","",aboutDialog]]]];
 function invertSelection(){const mask=new Uint8Array(S.docW*S.docH);
+ if(S.selAlpha){const alpha=new Uint8Array(S.selAlpha.length);
+  for(let i=0;i<alpha.length;i++){alpha[i]=255-S.selAlpha[i];mask[i]=alpha[i]>127?1:0}
+  S.selAlpha=alpha;S.selMask=mask;
+  if(S.sel&&S.sel.type==="path")S.sel={...S.sel,inverted:!S.sel.inverted,x:0,y:0,w:S.docW,h:S.docH};
+  else S.sel={type:"rect",x:0,y:0,w:S.docW,h:S.docH};
+  render();toast("已反选");return}
  if(S.selMask){for(let i=0;i<mask.length;i++)mask[i]=S.selMask[i]?0:1}
  else if(S.sel){const s=S.sel;for(let y=0;y<S.docH;y++)for(let x=0;x<S.docW;x++){
    let inside;if(s.type==="ellipse"){const dx=(x-s.x-s.w/2)/(s.w/2),dy=(y-s.y-s.h/2)/(s.h/2);inside=dx*dx+dy*dy<=1}
    else inside=x>=s.x&&x<s.x+s.w&&y>=s.y&&y<s.y+s.h;mask[y*S.docW+x]=inside?0:1}}
  else{selectAll();return}
- S.selMask=mask;S.sel={type:"rect",x:0,y:0,w:S.docW,h:S.docH};render();toast("已反选")}
+ S.selMask=mask;S.selAlpha=null;S.sel={type:"rect",x:0,y:0,w:S.docW,h:S.docH};render();toast("已反选")}
+const MENU_ALT={f:0,e:1,i:2,l:3,s:4,t:5,v:6,h:7};
+function closeMenus(){document.querySelectorAll(".menu.open").forEach(x=>x.classList.remove("open"))}
+function openMenu(idx){const menus=document.querySelectorAll(".menu");
+ const was=menus[idx]&&menus[idx].classList.contains("open");closeMenus();
+ if(menus[idx]&&!was)menus[idx].classList.add("open")}
 function buildMenus(){const bar=$("menubar");
  MENUS.forEach(([name,items])=>{const m=document.createElement("div");m.className="menu";m.textContent=name;
   const drop=document.createElement("div");drop.className="drop";
@@ -714,15 +887,21 @@ function buildMenus(){const bar=$("menubar");
     d.onclick=e=>{e.stopPropagation();m.classList.remove("open");it[2]()}}
    drop.appendChild(d)});
   m.appendChild(drop);
-  m.onclick=e=>{const was=m.classList.contains("open");
-   document.querySelectorAll(".menu").forEach(x=>x.classList.remove("open"));
-   if(!was)m.classList.add("open");e.stopPropagation()};
+  m.setAttribute("role","button");m.setAttribute("tabindex","0");
+  m.onclick=e=>{e.stopPropagation();
+   if(e.target.closest(".drop"))return;
+   const was=m.classList.contains("open");closeMenus();
+   if(!was)m.classList.add("open")};
+  m.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();m.click()}};
   m.onmouseenter=()=>{if(document.querySelector(".menu.open")){
    document.querySelectorAll(".menu").forEach(x=>x.classList.remove("open"));m.classList.add("open")}};
   bar.appendChild(m)});
- document.addEventListener("click",()=>document.querySelectorAll(".menu").forEach(x=>x.classList.remove("open")))}
+ document.addEventListener("pointerdown",e=>{
+  if(!e.target.closest("#menubar"))closeMenus()},true);
+ document.addEventListener("click",e=>{
+  if(!e.target.closest("#menubar"))closeMenus()})}
 /* ===== 快捷键 ===== */
-const TOOL_KEYS={v:"move",m:"rectSel",w:"wand",c:"crop",i:"eyedropper",b:"brush",e:"eraser",
+const TOOL_KEYS={v:"move",m:"rectSel",l:"lasso",w:"wand",c:"crop",i:"eyedropper",b:"brush",e:"eraser",
  g:"bucket",s:"clone",r:"smudge",o:"dodge",t:"text",u:"shape",h:"hand",z:"zoom"};
 let customKeys={};try{customKeys=JSON.parse(localStorage.getItem("xhxt_custom_keys")||"{}")}catch(e){}
 function saveCustomKeys(){try{localStorage.setItem("xhxt_custom_keys",JSON.stringify(customKeys))}catch(e){}}
@@ -736,8 +915,22 @@ document.addEventListener("keydown",e=>{
  if(tag==="input"||tag==="textarea"||tag==="select")return;
  const key=e.key.toLowerCase();
  if(e.key===" "){spaceDown=true;e.preventDefault();return}
+ if(e.key==="Enter"&&lassoDraft&&lassoDraft.mode!=="free"){closeLasso();e.preventDefault();return}
  if(e.key==="Enter"&&pendingCrop){applyCrop(pendingCrop);pendingCrop=null;return}
- if(e.key==="Escape"){pendingCrop=null;deselect();closeModal();render();return}
+ if(e.key==="Escape"){if(document.querySelector(".menu.open")){closeMenus();return}
+  if(lassoDraft){cancelLasso();toast("已取消套索");return}
+  pendingCrop=null;deselect();closeModal();render();return}
+ if((key==="backspace")&&lassoDraft&&lassoDraft.mode!=="free"){
+  lassoDraft.points.pop();
+  if(!lassoDraft.points.length)cancelLasso();else render();
+  e.preventDefault();return}
+ if(e.altKey&&!e.ctrlKey&&!e.metaKey&&MENU_ALT[key]!==undefined){
+  openMenu(MENU_ALT[key]);e.preventDefault();return}
+ if(key==="l"&&e.shiftKey&&!e.ctrlKey&&!e.metaKey){
+  const modes=LASSO_MODES.map(m=>m[0]);
+  S.lassoMode=modes[(modes.indexOf(S.lassoMode)+1)%modes.length];
+  if(lassoDraft)cancelLasso();setTool("lasso");
+  toast("套索："+LASSO_MODES.find(m=>m[0]===S.lassoMode)[1]);e.preventDefault();return}
  if(customKeys[key]&&!e.ctrlKey&&!e.metaKey){const a=ACTIONS[customKeys[key]];
   if(a){a();e.preventDefault();return}
   if(TOOL_KEYS[customKeys[key]]){setTool(TOOL_KEYS[customKeys[key]]);e.preventDefault();return}}
@@ -797,20 +990,21 @@ function helpDialog(){showModal(`<h2>晓寒修图 使用帮助</h2>
  <p style="margin:8px 0;color:var(--mut)">打开图片：文件菜单 / 拖拽 / 粘贴（Ctrl+V），支持 PNG/JPG/WebP 与 PSD（图层/透明度/混合模式；智能对象、调整图层、图层样式等复杂效果仅保留像素层）。导出 PSD 为基础图层结构。</p>
  <h3 style="margin:12px 0 6px">快捷键表（PS 同款）</h3>
  <table><tr><th>按键</th><th>功能</th><th>按键</th><th>功能</th></tr>
- ${[["V","移动"],["M","矩形选框"],["W","魔棒"],["C","裁剪"],["I","吸管取色"],["B","画笔"],["E","橡皮擦"],["G","油漆桶/渐变"],["S","仿制图章"],["R","涂抹"],["O","减淡/加深"],["T","文字"],["U","形状"],["H","抓手"],["Z","缩放"],["X","交换前景/背景"],["D","默认黑白"],["[ ]","画笔大小"],["空格","临时抓手"]]
+ ${[["V","移动"],["M","矩形选框"],["L","套索（Shift+L 切换三种）"],["W","魔棒"],["C","裁剪"],["I","吸管取色"],["B","画笔"],["E","橡皮擦"],["G","油漆桶/渐变"],["S","仿制图章"],["R","涂抹"],["O","减淡/加深"],["T","文字"],["U","形状"],["H","抓手"],["Z","缩放"],["X","交换前景/背景"],["D","默认黑白"],["[ ]","画笔大小"],["空格","临时抓手"]]
  .reduce((acc,r,i,arr)=>i%2?acc:acc+`<tr><td><kbd>${r[0]}</kbd></td><td>${r[1]}</td><td>${arr[i+1]?`<kbd>${arr[i+1][0]}</kbd>`:""}</td><td>${arr[i+1]?arr[i+1][1]:""}</td></tr>`,"")}
  </table>
  <table style="margin-top:10px"><tr><th>组合键</th><th>功能</th></tr>
- ${[["Ctrl+Z / Ctrl+Y","撤销 / 重做"],["Ctrl+S / Ctrl+Shift+S","保存 PNG / JPG"],["Ctrl+O / Ctrl+N","打开 / 新建"],["Ctrl+Shift+N","新建图层"],["Ctrl+J","复制图层"],["Ctrl+E","向下合并"],["Ctrl+A / Ctrl+D","全选 / 取消选择"],["Ctrl+Shift+I","反选"],["Ctrl+L / Ctrl+M / Ctrl+U","色阶 / 曲线 / 色相饱和度"],["Ctrl+I / Ctrl+Shift+U","反相 / 黑白"],["Ctrl+0 / Ctrl+1","适合屏幕 / 100%"],["Ctrl++ / Ctrl+-","放大 / 缩小"],["Alt+Delete","填充前景色"],["Ctrl+Delete","填充背景色"],["Delete","删除选区内容"],["方向键","微移图层（Shift=10px）"],["F1","帮助"],["Esc","取消选区/裁剪"]]
+ ${[["Ctrl+Z / Ctrl+Y","撤销 / 重做"],["Ctrl+S / Ctrl+Shift+S","保存 PNG / JPG"],["Ctrl+O / Ctrl+N","打开 / 新建"],["Ctrl+Shift+N","新建图层"],["Ctrl+J","复制图层"],["Ctrl+E","向下合并"],["Ctrl+A / Ctrl+D","全选 / 取消选择"],["Ctrl+Shift+I","反选"],["Ctrl+L / Ctrl+M / Ctrl+U","色阶 / 曲线 / 色相饱和度"],["Ctrl+I / Ctrl+Shift+U","反相 / 黑白"],["Ctrl+0 / Ctrl+1","适合屏幕 / 100%"],["Ctrl++ / Ctrl+-","放大 / 缩小"],["Alt+Delete","填充前景色"],["Ctrl+Delete","填充背景色"],["Delete","删除选区内容"],["方向键","微移图层（Shift=10px）"],["F1","帮助"],["Esc","取消套索/菜单/选区"],["Enter","闭合多边形/磁性套索"],["Alt+F 等","打开顶部菜单"]]
  .map(r=>`<tr><td><kbd>${r[0]}</kbd></td><td>${r[1]}</td></tr>`).join("")}
  </table>
+ <p style="margin:10px 0;color:var(--mut)">套索工具（L）：自由套索拖动勾选松开闭合；多边形套索点击定点、双击/回车闭合、退格删点；磁性套索点击起点后沿边缘移动自动吸附。Shift+L 切换三种。选项栏可设羽化、消除锯齿；选区可填充（Alt+Delete）、删除（Delete）、反选（Ctrl+Shift+I），选择菜单可羽化选区。顶部菜单可点击展开，也可 Alt+F/E/I/L/S/T/V/H 打开，Esc 或点击外部关闭。</p>
  <p style="margin:10px 0;color:var(--mut)">自定义快捷键：右击任意按钮 2 下绑定按键，编辑菜单可管理。仿制图章先 Alt+点击取样。手机端：底部按钮上下滑、图层面板、扫码打开链接。</p>
  </div><div class="btns"><button onclick="closeModal()">关闭</button></div>`);
  $("helpSearch").oninput=e=>{const q=e.target.value;
   document.querySelectorAll("#helpBody tr,#helpBody p").forEach(el=>{
    el.style.display=!q||el.textContent.includes(q)?"":"none"})}}
 function aboutDialog(){showModal(`<h2>关于晓寒修图</h2>
- <p style="line-height:1.9;color:var(--mut)">晓寒修图 HTML 版 v1.0.0<br>PS 风格界面，图层修图、调整、滤镜、PSD 读写，单文件离线可用。<br>作者：韩晓寒 · QQ 710013903</p>
+ <p style="line-height:1.9;color:var(--mut)">晓寒修图 HTML 版 v1.0.1<br>PS 风格界面，图层修图、调整、滤镜、PSD 读写，单文件离线可用。<br>作者：韩晓寒 · QQ 710013903</p>
  <div class="btns"><button onclick="closeModal()">关闭</button></div>`)}
 function contactAuthor(){const qq="710013903";
  if(navigator.clipboard)navigator.clipboard.writeText(qq).catch(()=>{});
@@ -856,7 +1050,8 @@ function scanDialog(){showModal(`<h2>扫码打开</h2>
      requestAnimationFrame(tick)};tick()}
    else toast("浏览器不支持扫码识别，请粘贴链接");
   }).catch(()=>toast("摄像头不可用（需 https 授权），请粘贴链接"))}}
-const DEV_LOG=[["v1.0.0","2026-12-22","首版：PS 风格界面、图层/工具/调整/滤镜、PSD 读写、快捷键+自定义、手机端优化、帮助/分享/扫码"]];
+const DEV_LOG=[["v1.0.1","2026-12-22","新增套索工具（自由/多边形/磁性，L/Shift+L，羽化/消除锯齿，选区填充/删除/反选打通）；修复顶部菜单点击不了（下拉被菜单栏裁剪）：菜单可点击展开、子项可用、点击外部/Esc 关闭、Alt+字母打开"],
+["v1.0.0","2026-12-22","首版：PS 风格界面、图层/工具/调整/滤镜、PSD 读写、快捷键+自定义、手机端优化、帮助/分享/扫码"]];
 function devDocDialog(){const text="晓寒修图 开发者文档\n"+DEV_LOG.map(r=>r.join(" · ")).join("\n");
  showModal(`<h2>开发者文档</h2><h3 style="margin-bottom:8px">开发进度</h3>
  <table><tr><th>版本</th><th>日期</th><th>内容</th></tr>
