@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>晓寒修图 v1.0.2</title>
+<title>晓寒修图 v1.0.3</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{--bg:#2a2a2a;--panel:#3a3a3a;--panel2:#424242;--line:#1c1c1c;--txt:#e8e8e8;--mut:#a8a8a8;--acc:#31a8ff;--hov:#4c4c4c;--sel:#0d5c99}
@@ -74,20 +74,46 @@ th{color:var(--mut)}kbd{background:#222;border:1px solid #555;border-bottom-widt
 .shareGrid button{min-height:44px}
 #curveCv{background:#222;border:1px solid #111;width:100%;height:220px;touch-action:none}
 video#scanVid{width:100%;border-radius:6px;background:#000}
-@media(max-width:820px){
- #right{position:fixed;right:0;top:72px;bottom:56px;z-index:250;transform:translateX(105%);transition:transform .25s;width:min(280px,86vw)}
- #right.show{transform:none;box-shadow:-6px 0 24px rgba(0,0,0,.6)}
- #toolbar{width:46px}.tool{width:38px;height:42px}
+#panelTab{display:none;position:fixed;right:0;top:40%;z-index:340;background:var(--acc);color:#fff;border:none;border-radius:8px 0 0 8px;writing-mode:vertical-rl;padding:16px 8px;font-size:15px;font-weight:bold;letter-spacing:3px;box-shadow:-3px 3px 12px rgba(0,0,0,.55);min-width:36px;min-height:104px}
+#panelBackdrop{display:none;position:fixed;inset:0;bottom:56px;background:rgba(0,0,0,.45);z-index:355}
+#panelHead{display:none;align-items:center;justify-content:space-between;background:#1f1f1f;padding:8px 10px;border-bottom:1px solid #000;flex:none}
+#panelHead b{font-size:14px;color:#fff}#panelClose{min-height:38px;padding:6px 14px}
+#mPanel{background:var(--sel);border-color:var(--acc);font-weight:bold}
+@media(max-width:1100px) and (min-width:641px){
+ #right{width:230px}#right.collapsed{display:none}
+ #panelTab{display:block}#panelHead{display:flex}
+ #toolbar{width:48px}.tool{width:40px;height:42px}
+ .menu{padding:7px 6px}#options{gap:8px}
+ .layer{min-height:46px}.eye{width:30px}
+ #right .row button{min-height:38px}
+}
+@media(max-width:640px){
+ #menubar{height:auto;flex-wrap:wrap;padding:2px 4px}
+ #logo{font-size:12px;margin-right:2px}
+ .menu{padding:8px 6px;font-size:12px}
+ .drop{min-width:200px;max-width:94vw}.drop div{padding:10px 14px}
+ #options{gap:7px;max-height:104px;overflow-y:auto;padding:5px 8px}
+ #toolbar{width:48px;scrollbar-width:thin;padding:4px 0}
+ .tool{width:42px;height:44px;font-size:18px}
+ #right{position:fixed;right:0;top:0;bottom:56px;z-index:360;transform:translateX(105%);transition:transform .25s;width:min(302px,88vw);overflow-y:auto;box-shadow:none}
+ #right.show{transform:none;box-shadow:-8px 0 28px rgba(0,0,0,.65)}
+ #panelHead{display:flex}#panelTab{display:block}
+ #panelBackdrop.show{display:block}
  #mobileBar{display:flex}body{padding-bottom:56px}
- #options{gap:8px}.menu{padding:7px 5px;font-size:12px}#logo{font-size:12px;margin-right:4px}
+ .layer{min-height:50px;padding:6px}.eye{width:32px;font-size:16px}
+ #right .row button{min-height:42px;font-size:13px}
+ #layers{min-height:150px}
+ #stHint{display:none}
+ .box{max-height:94vh;padding:14px}
 }
 </style></head><body>
-<div id="menubar"><div id="logo">晓寒修图 v1.0.2</div></div>
+<div id="menubar"><div id="logo">晓寒修图 v1.0.3</div></div>
 <div id="options"><span id="optTool">移动工具</span><span id="optBody" class="row" style="flex:1"></span></div>
 <div id="main">
  <div id="toolbar"></div>
  <div id="stageWrap"><canvas id="view"></canvas><div id="brushCursor"></div></div>
  <div id="right">
+  <div id="panelHead"><b>图层板块</b><button id="panelClose">✕ 收起</button></div>
   <div class="panel"><h3>颜色</h3><div class="row">
    <label>前景 <input type="color" id="fgColor" value="#000000"></label>
    <label>背景 <input type="color" id="bgColor" value="#ffffff"></label>
@@ -139,7 +165,9 @@ video#scanVid{width:100%;border-radius:6px;background:#000}
  </div>
 </div>
 <div id="status"><span id="stDoc"></span><span id="stZoom"></span><span id="stPos"></span><span id="stSel"></span><span id="stHint">拖拽/粘贴图片到画布即可打开 · 右击按钮2下可自定义快捷键</span></div>
-<div id="mobileBar"><button id="mUp">↑ 上滑</button><button id="mDown">↓ 下滑</button><button id="mPanel">图层</button><button id="mScan">扫码</button></div>
+<div id="panelBackdrop"></div>
+<button id="panelTab" title="打开/收起右侧图层板块">◀ 图层</button>
+<div id="mobileBar"><button id="mUp">↑ 上滑</button><button id="mDown">↓ 下滑</button><button id="mPanel">▦ 图层板块</button><button id="mScan">扫码</button></div>
 <div id="toast"></div>
 <input type="file" id="fileInput" accept="image/*" style="display:none">
 <div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
@@ -642,7 +670,14 @@ function lassoMove(p){if(!lassoDraft)return;lassoDraft.cursor=p;
    if(Math.hypot(sp.x-last.x,sp.y-last.y)>=2)lassoDraft.points.push(sp);
    lassoDraft.cursor=sp}}
  render()}
-view.addEventListener("pointerdown",e=>{view.setPointerCapture(e.pointerId);const p=docPos(e),l=activeLayer();
+const activePtrs=new Map();let pinch=null;
+view.addEventListener("pointerdown",e=>{view.setPointerCapture(e.pointerId);
+ activePtrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(activePtrs.size===2){const[a,b]=[...activePtrs.values()],r=wrap.getBoundingClientRect();
+  pinch={d:Math.max(10,Math.hypot(a.x-b.x,a.y-b.y)),zoom:S.zoom,
+   cx:(a.x+b.x)/2-r.left,cy:(a.y+b.y)/2-r.top,panX:S.panX,panY:S.panY};
+  drag=null;return}
+ const p=docPos(e),l=activeLayer();
  if(e.button===1||S.tool==="hand"||spaceDown){drag={type:"pan",sx:e.clientX,sy:e.clientY,px:S.panX,py:S.panY};return}
  if(S.tool==="zoom"){setZoom(S.zoom*(e.altKey?.5:2),p.sx,p.sy);return}
  if(S.tool==="eyedropper"){const comp=compositeCanvas(),d=comp.getContext("2d").getImageData(Math.max(0,Math.min(S.docW-1,p.x|0)),Math.max(0,Math.min(S.docH-1,p.y|0)),1,1).data;
@@ -664,7 +699,13 @@ view.addEventListener("pointerdown",e=>{view.setPointerCapture(e.pointerId);cons
   if(typeof brushStrokeStart==="function")brushStrokeStart(p);
   paintAt(p,p)}
 });
-view.addEventListener("pointermove",e=>{const p=docPos(e);
+view.addEventListener("pointermove",e=>{
+ if(activePtrs.has(e.pointerId))activePtrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pinch&&activePtrs.size===2){const[a,b]=[...activePtrs.values()],r=wrap.getBoundingClientRect();
+  const nd=Math.max(10,Math.hypot(a.x-b.x,a.y-b.y)),ncx=(a.x+b.x)/2-r.left,ncy=(a.y+b.y)/2-r.top;
+  const nz=Math.min(16,Math.max(.02,pinch.zoom*nd/pinch.d)),k=nz/pinch.zoom;
+  S.panX=ncx-(pinch.cx-pinch.panX)*k;S.panY=ncy-(pinch.cy-pinch.panY)*k;S.zoom=nz;render();return}
+ const p=docPos(e);
  $("stPos").textContent="X:"+Math.round(p.x)+" Y:"+Math.round(p.y);
  const bc=$("brushCursor");
  if(BRUSH_LIKE.includes(S.tool)){
@@ -693,7 +734,11 @@ view.addEventListener("pointermove",e=>{const p=docPos(e);
    else ctx.rect(r.x*S.zoom,r.y*S.zoom,r.w*S.zoom,r.h*S.zoom);
    ctx.stroke();ctx.restore()};render()}
 });
-view.addEventListener("pointerup",e=>{if(typeof newToolUp==="function"&&newToolUp(e))return;
+view.addEventListener("pointercancel",e=>{activePtrs.delete(e.pointerId);
+ if(activePtrs.size<2)pinch=null;drag=null});
+view.addEventListener("pointerup",e=>{activePtrs.delete(e.pointerId);
+ if(pinch){if(activePtrs.size<2)pinch=null;drag=null;return}
+ if(typeof newToolUp==="function"&&newToolUp(e))return;
  if(!drag)return;const p=docPos(e),d=drag;drag=null;
  if(d.type==="lassoFree"){closeLasso();return}
  if(BRUSH_LIKE.includes(d.type)){
@@ -1729,6 +1774,29 @@ function renderLayers(){const box=$("layers");box.innerHTML="";
    const dragId=+e.dataTransfer.getData("text/plain");
    const r=d.getBoundingClientRect(),after=e.clientY>r.top+r.height/2;
    dropLayer(dragId,l.id,after)};
+  /* 触控长按拖拽排序/入组（HTML5 drag 触屏不可用） */
+  let lpTimer=null,lpDrag=false;
+  d.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse")return;
+   lpTimer=setTimeout(()=>{lpDrag=true;d.style.opacity=".55";
+    d.style.outline="2px dashed var(--acc)";
+    toast("拖动到目标图层松开：排序 / 拖到组上入组")},380)});
+  d.addEventListener("pointermove",e=>{if(!lpDrag)return;
+   document.querySelectorAll(".layer").forEach(el=>el.style.boxShadow="");
+   const el=document.elementFromPoint(e.clientX,e.clientY);
+   const row=el&&el.closest?el.closest(".layer"):null;
+   if(row&&+row.dataset.id!==l.id){const r=row.getBoundingClientRect();
+    row.style.boxShadow=l.isGroup?"":(e.clientY>r.top+r.height/2?
+     "inset 0 -3px 0 var(--acc)":"inset 0 3px 0 var(--acc)")}});
+  d.addEventListener("touchmove",e=>{if(lpDrag)e.preventDefault()},{passive:false});
+  const lpEnd=e=>{clearTimeout(lpTimer);if(!lpDrag)return;lpDrag=false;
+   d.style.opacity="";d.style.outline="";
+   document.querySelectorAll(".layer").forEach(el=>el.style.boxShadow="");
+   const el=document.elementFromPoint(e.clientX,e.clientY);
+   const row=el&&el.closest?el.closest(".layer"):null;
+   if(row&&+row.dataset.id!==l.id){const r=row.getBoundingClientRect();
+    dropLayer(l.id,+row.dataset.id,e.clientY>r.top+r.height/2)}};
+  d.addEventListener("pointerup",lpEnd);
+  d.addEventListener("pointercancel",lpEnd);
   box.appendChild(d)});
  box.ondragover=e=>e.preventDefault();
  box.ondrop=e=>{if(e.target!==box)return;e.preventDefault();
@@ -2740,6 +2808,16 @@ function textPlace(p,vertical,maskMode){const l=activeLayer();if(!l||l.isGroup)r
   x.save();x.translate(cx+w/2,p.y+dy);x.rotate(ang);
   x.fillText(ch,-w/2,0);x.restore();cx+=w+spacing}
  x.restore();snapshot("变形文字");render();renderLayers()}
+/* ===== 右侧图层板块：手机抽屉 / 平板常驻可收起 ===== */
+function setPanel(open){const r=$("right");
+ if(innerWidth<=640){r.classList.toggle("show",open);
+  $("panelBackdrop").classList.toggle("show",open);
+  $("panelTab").textContent=open?"▶ 图层":"◀ 图层"}
+ else{r.classList.toggle("collapsed",!open);
+  $("panelTab").textContent=open?"▶ 图层":"◀ 图层";
+  setTimeout(()=>fitZoom(),60)}}
+function togglePanel(){const r=$("right");
+ setPanel(innerWidth<=640?!r.classList.contains("show"):r.classList.contains("collapsed"))}
 /* ===== 菜单 ===== */
 const MENUS=[
  ["文件",[["新建…","Ctrl+N",newDocDialog],["打开…（图片/PSD）","Ctrl+O",()=>$("fileInput").click()],
@@ -2829,7 +2907,7 @@ const MENUS=[
   ["参考线…","",guidesDialog],
   ["对齐参考线","",()=>{S.snapGuides=!S.snapGuides;toast(S.snapGuides?"已开启对齐参考线":"已关闭对齐参考线")}],
   ["录制/停止动作","",toggleActionRecord],["回放动作","",replayAction],
-  ["图层面板（手机）","",()=>$("right").classList.toggle("show")]]],
+  ["图层板块 显示/隐藏","",()=>togglePanel()]]],
  ["帮助",[["使用帮助 / 快捷键表","F1",helpDialog],["联系作者 QQ 710013903","",contactAuthor],
   ["一键分享","",shareDialog],["后续分期清单","",roadmapDialog],
   ["关于晓寒修图","",aboutDialog]]]];
@@ -2977,13 +3055,13 @@ function helpDialog(){showModal(`<h2>晓寒修图 使用帮助</h2>
  <p style="margin:10px 0;color:var(--mut)">图层：上移/下移/置顶/置底按钮或拖拽排序（Ctrl+]/Ctrl+[ 上下移）；向下合并 Ctrl+E、合并可见 Ctrl+Shift+E、拼合图像。图层组：新建组后把图层拖到组上入组、拖到面板空白处移出，组可展开折叠、调可见/透明度/混合、整体移动、合并组；Ctrl+G 编组、Ctrl+Shift+G 取消编组。智能对象：图层面板「转智能/置入智能」，双击智能图层编辑内容（缩放/旋转从原始内容重渲染不损画质、替换内容、导出内容），栅格化后可直接绘画；PSD 导出以「组名/图层」「（智能对象）」名称标识，导入按名称恢复组与智能标识（非 PSD 原生结构）。</p>
  <p style="margin:10px 0;color:var(--mut)">选区：所有选区工具统一蚂蚁线流动边框。选区可填充 Alt+Delete、删除 Delete、反选 Ctrl+Shift+I、羽化/扩展/收缩/变换（选择菜单）、剪切 Ctrl+X、拷贝 Ctrl+C、粘贴 Ctrl+V（粘贴为新图层）；移动工具 Alt+拖动选区内移动选区内容，选框工具拖动选区内移动选区框。</p>
  <p style="margin:10px 0;color:var(--mut)">套索工具（L）：自由套索拖动勾选松开闭合；多边形套索点击定点、双击/回车闭合、退格删点；磁性套索点击起点后沿边缘移动自动吸附。Shift+L 切换三种。选项栏可设羽化、消除锯齿；选区可填充（Alt+Delete）、删除（Delete）、反选（Ctrl+Shift+I），选择菜单可羽化选区。顶部菜单可点击展开，也可 Alt+F/E/I/L/S/T/V/H 打开，Esc 或点击外部关闭。</p>
- <p style="margin:10px 0;color:var(--mut)">自定义快捷键：右击任意按钮 2 下绑定按键，编辑菜单可管理。仿制图章先 Alt+点击取样。手机端：底部按钮上下滑、图层面板、扫码打开链接。</p>
+ <p style="margin:10px 0;color:var(--mut)">自定义快捷键：右击任意按钮 2 下绑定按键，编辑菜单可管理。仿制图章先 Alt+点击取样。手机/平板端：右侧图层板块——手机点右侧「◀ 图层」边签或底部「图层板块」按钮展开抽屉（首次打开自动展开一次），点 ✕/遮罩收起；平板图层板块常驻右侧，可收起/展开。底部按钮上下滑、扫码打开链接；画布双指捏合缩放、单指绘画/选区；图层行长按后拖动排序/入组。</p>
  </div><div class="btns"><button onclick="closeModal()">关闭</button></div>`);
  $("helpSearch").oninput=e=>{const q=e.target.value;
   document.querySelectorAll("#helpBody tr,#helpBody p").forEach(el=>{
    el.style.display=!q||el.textContent.includes(q)?"":"none"})}}
 function aboutDialog(){showModal(`<h2>关于晓寒修图</h2>
- <p style="line-height:1.9;color:var(--mut)">晓寒修图 HTML 版 v1.0.2<br>PS 风格界面，图层修图、调整、滤镜、PSD 读写，单文件离线可用。<br>作者：韩晓寒 · QQ 710013903</p>
+ <p style="line-height:1.9;color:var(--mut)">晓寒修图 HTML 版 v1.0.3<br>PS 风格界面，图层修图、调整、滤镜、PSD 读写，单文件离线可用。<br>作者：韩晓寒 · QQ 710013903</p>
  <div class="btns"><button onclick="closeModal()">关闭</button></div>`)}
 function contactAuthor(){const qq="710013903";
  if(navigator.clipboard)navigator.clipboard.writeText(qq).catch(()=>{});
@@ -3029,7 +3107,8 @@ function scanDialog(){showModal(`<h2>扫码打开</h2>
      requestAnimationFrame(tick)};tick()}
    else toast("浏览器不支持扫码识别，请粘贴链接");
   }).catch(()=>toast("摄像头不可用（需 https 授权），请粘贴链接"))}}
-const DEV_LOG=[["v1.0.2","2026-12-22","工具栏按 PS 补全 20 组 60+ 工具（长按/右击子工具菜单、Shift+字母循环）：选框四种、套索三种、对象/快速选择/魔棒、裁剪/透视裁剪/切片/画框、吸管/颜色取样/标尺/注释、修复组五工具、画笔组四工具、仿制/图案图章、历史/艺术历史画笔、橡皮三工具、渐变/油漆桶、模糊/锐化/涂抹、减淡/加深/海绵、钢笔组六工具、文字横竖排+蒙版、路径选择/直接选择、形状六种、抓手/旋转视图、缩放；图层上移/下移/置顶/置底/拖拽排序、向下合并/合并可见/拼合；图层组（新建/拖入拖出/展开折叠/可见透明度混合/组移动/合并组/取消编组，Ctrl+G/Shift+Ctrl+G）；智能对象（转换/置入/双击编辑/缩放旋转不损画质/替换内容/栅格化，PSD 以名称标识保留）；选区蚂蚁线流动动画、选区移动/剪切/复制/粘贴/填充/删除/反选/羽化/扩展收缩/变换选区；渐变羽化（选区渐变羽化五方向、渐变工具边缘羽化、图层蒙版添加/删除/蒙版上绘画/蒙版渐变羽化）。另按 PS 完整清单补：关闭/另存/快速导出、GIF 与图层帧动画 GIF、TIFF/PDF 导出、打印、批处理/图像处理器、画板、格式支持说明；选择并遮住/调整边缘、存储/载入选区；链接图层、剪贴蒙版、矢量蒙版、填充图层、调整图层（亮度对比度/色阶/色相饱和度/黑白/反相，非破坏性）、图层样式（投影/内阴影/描边/斜面浮雕/渐变叠加）、锁定、对齐分布、智能滤镜；自然饱和度/色彩平衡/照片滤镜/通道混合器/可选颜色/渐变映射/阈值、自动色调对比度颜色、Camera Raw 基本调整、灰度/CMYK/Lab/索引模式预览；文字字距行距段落对齐、拱形波浪变形、沿路径排字；动感/径向/表面模糊、磨皮、液化、镜头校正、杂色、查找边缘/风/波浪/旋转扭曲、云彩/镜头光晕；标尺/网格/参考线吸附、动作录制回放。诚实说明：对象选择/内容感知为本地颜色区域与扩散填充算法，非 PS 的 AI 模型；PSD 智能对象/图层组以名称标识往返，非原生结构；后续分期：PSB、PDF 打开、RAW 解码、AI 选择主体/内容感知填充、消失点、完整视频时间轴、变量与完整脚本、CMYK/Lab 完整通道、链接智能对象同步（帮助菜单「后续分期清单」）"],
+const DEV_LOG=[["v1.0.3","2026-12-22","响应式修复：手机竖屏右侧图层板块改为右侧抽屉，常驻「◀ 图层」边签+底部「图层板块」按钮一键展开/收起，首次打开自动展开一次，点 ✕/遮罩收起；平板（641–1100px）图层板块常驻右侧（230px）可收起/展开，画布随之自适应；菜单栏手机换行、选项栏换行可滚、工具栏触控尺寸加大可纵滑；旋转/窗口宽度变化自动适合屏幕；画布双指捏合缩放平移、单指绘画选区；图层行长按拖拽排序/入组（触屏）"],
+["v1.0.2","2026-12-22","工具栏按 PS 补全 20 组 60+ 工具（长按/右击子工具菜单、Shift+字母循环）：选框四种、套索三种、对象/快速选择/魔棒、裁剪/透视裁剪/切片/画框、吸管/颜色取样/标尺/注释、修复组五工具、画笔组四工具、仿制/图案图章、历史/艺术历史画笔、橡皮三工具、渐变/油漆桶、模糊/锐化/涂抹、减淡/加深/海绵、钢笔组六工具、文字横竖排+蒙版、路径选择/直接选择、形状六种、抓手/旋转视图、缩放；图层上移/下移/置顶/置底/拖拽排序、向下合并/合并可见/拼合；图层组（新建/拖入拖出/展开折叠/可见透明度混合/组移动/合并组/取消编组，Ctrl+G/Shift+Ctrl+G）；智能对象（转换/置入/双击编辑/缩放旋转不损画质/替换内容/栅格化，PSD 以名称标识保留）；选区蚂蚁线流动动画、选区移动/剪切/复制/粘贴/填充/删除/反选/羽化/扩展收缩/变换选区；渐变羽化（选区渐变羽化五方向、渐变工具边缘羽化、图层蒙版添加/删除/蒙版上绘画/蒙版渐变羽化）。另按 PS 完整清单补：关闭/另存/快速导出、GIF 与图层帧动画 GIF、TIFF/PDF 导出、打印、批处理/图像处理器、画板、格式支持说明；选择并遮住/调整边缘、存储/载入选区；链接图层、剪贴蒙版、矢量蒙版、填充图层、调整图层（亮度对比度/色阶/色相饱和度/黑白/反相，非破坏性）、图层样式（投影/内阴影/描边/斜面浮雕/渐变叠加）、锁定、对齐分布、智能滤镜；自然饱和度/色彩平衡/照片滤镜/通道混合器/可选颜色/渐变映射/阈值、自动色调对比度颜色、Camera Raw 基本调整、灰度/CMYK/Lab/索引模式预览；文字字距行距段落对齐、拱形波浪变形、沿路径排字；动感/径向/表面模糊、磨皮、液化、镜头校正、杂色、查找边缘/风/波浪/旋转扭曲、云彩/镜头光晕；标尺/网格/参考线吸附、动作录制回放。诚实说明：对象选择/内容感知为本地颜色区域与扩散填充算法，非 PS 的 AI 模型；PSD 智能对象/图层组以名称标识往返，非原生结构；后续分期：PSB、PDF 打开、RAW 解码、AI 选择主体/内容感知填充、消失点、完整视频时间轴、变量与完整脚本、CMYK/Lab 完整通道、链接智能对象同步（帮助菜单「后续分期清单」）"],
 ["v1.0.1","2026-12-22","新增套索工具（自由/多边形/磁性，L/Shift+L，羽化/消除锯齿，选区填充/删除/反选打通）；修复顶部菜单点击不了（下拉被菜单栏裁剪）：菜单可点击展开、子项可用、点击外部/Esc 关闭、Alt+字母打开"],
 ["v1.0.0","2026-12-22","首版：PS 风格界面、图层/工具/调整/滤镜、PSD 读写、快捷键+自定义、手机端优化、帮助/分享/扫码"]];
 function devDocDialog(){const text="晓寒修图 开发者文档\n"+DEV_LOG.map(r=>r.join(" · ")).join("\n");
@@ -3124,9 +3203,17 @@ function init(){
   if(item)openImageFile(item.getAsFile())});
  $("mUp").onclick=()=>{S.panY+=wrap.clientHeight*.8;render()};
  $("mDown").onclick=()=>{S.panY-=wrap.clientHeight*.8;render()};
- $("mPanel").onclick=()=>$("right").classList.toggle("show");
+ $("mPanel").onclick=()=>togglePanel();
+ $("panelTab").onclick=()=>togglePanel();
+ $("panelClose").onclick=()=>setPanel(false);
+ $("panelBackdrop").onclick=()=>setPanel(false);
  $("mScan").onclick=scanDialog;
- window.addEventListener("resize",()=>render());
+ let lastWinW=innerWidth,resizeTimer=null;
+ window.addEventListener("resize",()=>{render();clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(()=>{if(Math.abs(innerWidth-lastWinW)>80){
+   lastWinW=innerWidth;fitZoom()}},220)});
+ window.addEventListener("orientationchange",()=>{
+  setTimeout(()=>{lastWinW=innerWidth;fitZoom()},320)});
  const bg=newLayer("背景","#ffffff");S.layers=[bg];S.active=bg.id;
  const demo=newLayer("示例文字");const dx=demo.canvas.getContext("2d");
  dx.font='bold 92px "Microsoft YaHei"';dx.fillStyle="#31a8ff";dx.textAlign="center";
@@ -3135,6 +3222,9 @@ function init(){
  dx.fillText("拖拽图片到这里开始修图 · 按 F1 看快捷键",S.docW/2,S.docH/2+40);
  S.layers.push(demo);S.active=demo.id;
  setFg("#000000");setBg("#ffffff");setTool("brush");
- snapshot("新建画布");fitZoom();renderLayers()}
+ snapshot("新建画布");fitZoom();renderLayers();
+ if(innerWidth<=640&&!localStorage.getItem("xh-panel-seen")){
+  localStorage.setItem("xh-panel-seen","1");setPanel(true);
+  toast("右侧图层板块已展开：点 ✕ 收起，右侧「图层」边签随时打开")}}
 init();
 </script></body></html>
