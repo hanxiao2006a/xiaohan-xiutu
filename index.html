@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>晓寒修图 v1.0.1</title>
+<title>晓寒修图 v1.0.2</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{--bg:#2a2a2a;--panel:#3a3a3a;--panel2:#424242;--line:#1c1c1c;--txt:#e8e8e8;--mut:#a8a8a8;--acc:#31a8ff;--hov:#4c4c4c;--sel:#0d5c99}
@@ -28,6 +28,13 @@ input[type=range]{padding:0;accent-color:var(--acc)}input[type=color]{padding:0;
 .tool{width:40px;height:38px;font-size:19px;display:flex;align-items:center;justify-content:center;border-radius:4px;cursor:pointer;position:relative;color:#ddd}
 .tool:hover{background:var(--hov)}.tool.on{background:var(--sel);color:#fff}
 .tool i{position:absolute;right:2px;bottom:0;font-size:8px;font-style:normal;color:var(--mut)}
+.tool .tri{position:absolute;right:1px;bottom:1px;width:0;height:0;border-left:5px solid transparent;border-bottom:5px solid #bbb}
+#toolFlyout{position:fixed;z-index:600;background:#383838;border:1px solid #111;box-shadow:0 6px 18px rgba(0,0,0,.6);padding:4px 0;min-width:210px;display:none}
+#toolFlyout div{padding:7px 14px;cursor:pointer;display:flex;gap:10px;align-items:center;white-space:nowrap}
+#toolFlyout div:hover{background:var(--sel)}#toolFlyout div.on{background:var(--sel);color:#fff}
+#toolFlyout span{color:var(--mut);margin-left:auto;font-size:11px}
+#fgSwap,#fgDef{position:absolute;width:16px;height:16px;font-size:11px;cursor:pointer;color:var(--mut);z-index:3;text-align:center;line-height:16px}
+#fgSwap{right:-2px;top:-4px}#fgDef{left:-2px;bottom:-4px}
 #fgBg{margin-top:8px;position:relative;width:38px;height:38px;flex:none}
 #fgBox,#bgBox{position:absolute;width:24px;height:24px;border:1px solid #888;cursor:pointer}
 #fgBox{left:0;top:0;z-index:2}#bgBox{right:0;bottom:0}
@@ -75,7 +82,7 @@ video#scanVid{width:100%;border-radius:6px;background:#000}
  #options{gap:8px}.menu{padding:7px 5px;font-size:12px}#logo{font-size:12px;margin-right:4px}
 }
 </style></head><body>
-<div id="menubar"><div id="logo">晓寒修图 v1.0.1</div></div>
+<div id="menubar"><div id="logo">晓寒修图 v1.0.2</div></div>
 <div id="options"><span id="optTool">移动工具</span><span id="optBody" class="row" style="flex:1"></span></div>
 <div id="main">
  <div id="toolbar"></div>
@@ -99,7 +106,30 @@ video#scanVid{width:100%;border-radius:6px;background:#000}
     <button id="lyUp" title="上移图层">↑</button>
     <button id="lyDown" title="下移图层">↓</button>
     <button id="lyMerge" title="向下合并 Ctrl+E">合并↓</button>
-   </div></div>
+   </div>
+   <div class="row" style="margin-top:5px">
+    <button id="lyTop" title="置顶">⤒置顶</button>
+    <button id="lyBottom" title="置底">⤓置底</button>
+    <button id="lyMergeVis" title="合并可见图层 Ctrl+Shift+E">合并可见</button>
+    <button id="lyFlatten" title="拼合图像">拼合</button>
+   </div>
+   <div class="row" style="margin-top:5px">
+    <button id="lyGroupNew" title="新建图层组">📁新建组</button>
+    <button id="lyGroup" title="编组 Ctrl+G">编组</button>
+    <button id="lyUngroup" title="取消编组 Ctrl+Shift+G">取消编组</button>
+    <button id="lyMergeGroup" title="合并图层组">合并组</button>
+   </div>
+   <div class="row" style="margin-top:5px">
+    <button id="lySmart" title="转换为智能对象">◈转智能</button>
+    <button id="lyPlaceSmart" title="置入智能对象">置入智能</button>
+    <button id="lyRaster" title="栅格化智能对象">栅格化</button>
+   </div>
+   <div class="row" style="margin-top:5px">
+    <button id="lyMaskAdd" title="添加图层蒙版">添加蒙版</button>
+    <button id="lyMaskDel" title="删除图层蒙版">删除蒙版</button>
+    <button id="lyMaskGrad" title="蒙版渐变羽化">蒙版渐变羽化</button>
+   </div>
+   <p style="color:var(--mut);font-size:11px;margin-top:5px">拖拽图层可排序，拖到组上入组，拖到面板空白处移出组</p></div>
   <div class="panel"><h3>历史记录</h3><div id="histList"></div>
    <div class="row" style="margin-top:6px"><button id="undoBtn">↩ 撤销 Ctrl+Z</button><button id="redoBtn">↪ 重做 Ctrl+Y</button></div></div>
   <div class="panel"><h3>快捷</h3><div class="row">
@@ -198,27 +228,125 @@ function edgeSnap(gray,w,h,x,y,radius,contrast){let best=null,bestScore=-1;
   if(score>bestScore){bestScore=score;best={x:xx,y:yy,grad}}}
  if(!best||best.grad<contrast)return{x,y,grad:best?best.grad:0,snapped:false};
  return{x:best.x,y:best.y,grad:best.grad,snapped:true}}
-if(typeof module!=="undefined"&&module.exports){module.exports={clamp255,hexRgb,rgbHex,applyLUT,lutBrightnessContrast,lutLevels,lutPosterize,curveLUT,adjustHSL,convolve,floodMask,compositePixels,pointInPolygon,polygonBBox,polygonArea,simplifyPoints,polygonMask,featherMask,edgeSnap}}
+
+/* ===== v1.0.2 工具纯函数（可无头测试） ===== */
+function inpaintMask(d,w,h,mask,iters){const known=new Uint8Array(w*h);
+ for(let i=0;i<w*h;i++)known[i]=mask[i]?0:1;
+ for(let it=0;it<(iters||60);it++){let changed=0;const add=[];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=y*w+x;if(known[p])continue;
+   let r=0,g=0,b=0,a=0,n=0;
+   const nb=[[x-1,y],[x+1,y],[x,y-1],[x,y+1]];
+   for(const[nx,ny]of nb){if(nx<0||ny<0||nx>=w||ny>=h)continue;const q=ny*w+nx;
+    if(!known[q])continue;const o=q*4;r+=d[o];g+=d[o+1];b+=d[o+2];a+=d[o+3];n++}
+   if(n){add.push([p,r/n,g/n,b/n,a/n]);changed++}}
+  for(const[p,r,g,b,a]of add){const o=p*4;d[o]=r;d[o+1]=g;d[o+2]=b;d[o+3]=a;known[p]=1}
+  if(!changed)break}
+ return d}
+function redEyeFix(d,w,h,rect){let fixed=0;
+ const x0=Math.max(0,Math.floor(rect.x)),x1=Math.min(w-1,Math.ceil(rect.x+rect.w));
+ const y0=Math.max(0,Math.floor(rect.y)),y1=Math.min(h-1,Math.ceil(rect.y+rect.h));
+ for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const o=(y*w+x)*4,r=d[o],g=d[o+1],b=d[o+2];
+  if(r>70&&r>g+28&&r>b+28){const v=Math.round((g+b)/2*.55);d[o]=v;d[o+1]=v;d[o+2]=v;fixed++}}
+ return fixed}
+function spongePixel(d,o,amount){const r=d[o],g=d[o+1],b=d[o+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);
+ if(mx===mn)return;const mid=(mx+mn)/2;
+ for(let c=0;c<3;c++)d[o+c]=clamp255(mid+(d[o+c]-mid)*(1+amount))}
+function colorReplacePixel(d,o,fg,alpha){const mx=Math.max(d[o],d[o+1],d[o+2]),mn=Math.min(d[o],d[o+1],d[o+2]);
+ const l=(mx+mn)/2/255,fmx=Math.max(fg[0],fg[1],fg[2]),fmn=Math.min(fg[0],fg[1],fg[2]);
+ let t=fmx===0?0:l*255/fmx;if(t>1)t=1;
+ for(let c=0;c<3;c++){const target=fg[c]*t+(1-t)*l*255*(fmn===fmx?1:0);
+  d[o+c]=clamp255(d[o+c]*(1-alpha)+target*alpha)}}
+function bezierPoint(p0,p1,p2,p3,t){const u=1-t;
+ return{x:u*u*u*p0.x+3*u*u*t*p1.x+3*u*t*t*p2.x+t*t*t*p3.x,
+        y:u*u*u*p0.y+3*u*u*t*p1.y+3*u*t*t*p2.y+t*t*t*p3.y}}
+function pathPolygon(points,closed,steps){const out=[];if(points.length<2)return out;
+ const n=closed?points.length:points.length-1;
+ for(let i=0;i<n;i++){const a=points[i],b=points[(i+1)%points.length];
+  const c1={x:a.h2x!==undefined?a.h2x:a.x,y:a.h2y!==undefined?a.h2y:a.y};
+  const c2={x:b.h1x!==undefined?b.h1x:b.x,y:b.h1y!==undefined?b.h1y:b.y};
+  const seg=steps||16;
+  for(let j=(i===0?0:1);j<=seg;j++)out.push(bezierPoint(a,c1,c2,b,j/seg))}
+ return out}
+function regularPolygon(cx,cy,r,sides,rot){const pts=[];
+ for(let i=0;i<sides;i++){const a=(rot||-Math.PI/2)+i/sides*Math.PI*2;
+  pts.push({x:cx+Math.cos(a)*r,y:cy+Math.sin(a)*r})}return pts}
+function starPolygon(cx,cy,r,points){const pts=[];
+ for(let i=0;i<points*2;i++){const a=-Math.PI/2+i/(points*2)*Math.PI*2,rr=i%2?r*.45:r;
+  pts.push({x:cx+Math.cos(a)*rr,y:cy+Math.sin(a)*rr})}return pts}
+function perspectiveMap(quad,u,v){const[tl,tr,br,bl]=quad;
+ const top={x:tl.x+(tr.x-tl.x)*u,y:tl.y+(tr.y-tl.y)*u};
+ const bot={x:bl.x+(br.x-bl.x)*u,y:bl.y+(br.y-bl.y)*u};
+ return{x:top.x+(bot.x-top.x)*v,y:top.y+(bot.y-top.y)*v}}
+function measureDist(a,b){const dx=b.x-a.x,dy=b.y-a.y;
+ return{dist:Math.hypot(dx,dy),angle:Math.atan2(dy,dx)*180/Math.PI,dx,dy}}
+function similarColor(d,o,r,g,b,tol){return Math.abs(d[o]-r)<=tol&&Math.abs(d[o+1]-g)<=tol&&Math.abs(d[o+2]-b)<=tol}
+function dilateMask(mask,w,h,r){let src=mask;
+ for(let it=0;it<r;it++){const out=new Uint8Array(src);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){if(src[y*w+x])continue;
+   if((x>0&&src[y*w+x-1])||(x<w-1&&src[y*w+x+1])||(y>0&&src[(y-1)*w+x])||(y<h-1&&src[(y+1)*w+x]))
+    out[y*w+x]=1}
+  src=out}return src}
+function erodeMask(mask,w,h,r){let src=mask;
+ for(let it=0;it<r;it++){const out=new Uint8Array(src);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){if(!src[y*w+x])continue;
+   if(x===0||y===0||x===w-1||y===h-1||!src[y*w+x-1]||!src[y*w+x+1]||!src[(y-1)*w+x]||!src[(y+1)*w+x])
+    out[y*w+x]=0}
+  src=out}return src}
+function gradientFeatherAlpha(alpha,w,h,bbox,dir){
+ const out=new Uint8Array(alpha.length);
+ const cx=bbox.x+bbox.w/2,cy=bbox.y+bbox.h/2;
+ const maxR=Math.max(bbox.w,bbox.h)/2||1;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(!alpha[i])continue;
+  let t;
+  if(dir==="left")t=(x-bbox.x)/Math.max(1,bbox.w);
+  else if(dir==="right")t=1-(x-bbox.x)/Math.max(1,bbox.w);
+  else if(dir==="top")t=(y-bbox.y)/Math.max(1,bbox.h);
+  else if(dir==="bottom")t=1-(y-bbox.y)/Math.max(1,bbox.h);
+  else t=1-Math.hypot(x-cx,y-cy)/maxR;
+  t=Math.max(0,Math.min(1,t));
+  out[i]=Math.round(alpha[i]*t)}
+ return out}
+if(typeof module!=="undefined"&&module.exports){module.exports={clamp255,hexRgb,rgbHex,applyLUT,lutBrightnessContrast,lutLevels,lutPosterize,curveLUT,adjustHSL,convolve,floodMask,compositePixels,pointInPolygon,polygonBBox,polygonArea,simplifyPoints,polygonMask,featherMask,edgeSnap,inpaintMask,redEyeFix,spongePixel,colorReplacePixel,bezierPoint,pathPolygon,regularPolygon,starPolygon,perspectiveMap,measureDist,similarColor,dilateMask,erodeMask,gradientFeatherAlpha}}
 /* ===== 主程序 ===== */
 const $=id=>document.getElementById(id);
 const BLENDS=[["source-over","正常"],["multiply","正片叠底"],["screen","滤色"],["overlay","叠加"],["darken","变暗"],["lighten","变亮"],["color-dodge","颜色减淡"],["color-burn","颜色加深"],["hard-light","强光"],["soft-light","柔光"],["difference","差值"],["exclusion","排除"],["hue","色相"],["saturation","饱和度"],["color","颜色"],["luminosity","明度"]];
-const TOOLS=[
- ["move","✥","移动工具","V"],["rectSel","⬚","矩形选框","M"],["ellipseSel","◯","椭圆选框","M"],
- ["lasso","➰","套索工具","L"],["wand","✦","魔棒工具","W"],["crop","⛶","裁剪工具","C"],["eyedropper","💧","吸管工具","I"],
- ["brush","🖌","画笔工具","B"],["eraser","⌫","橡皮擦","E"],["bucket","🪣","油漆桶","G"],
- ["gradient","▦","渐变工具","G"],["clone","⧉","仿制图章","S"],["smudge","☝","涂抹工具","R"],
- ["dodge","☀","减淡工具","O"],["burn","🌑","加深工具","O"],["text","T","文字工具","T"],
- ["shape","▭","形状工具","U"],["hand","✋","抓手工具","H"],["zoom","🔍","缩放工具","Z"]];
+const TOOL_GROUPS=[
+ {key:"V",tools:[["move","✥","移动工具"]]},
+ {key:"M",tools:[["rectSel","⬚","矩形选框工具"],["ellipseSel","◯","椭圆选框工具"],["singleRow","▬","单行选框工具"],["singleCol","▮","单列选框工具"]]},
+ {key:"L",tools:[["lassoFree","➰","自由套索工具"],["lassoPoly","⬠","多边形套索工具"],["lassoMag","🧲","磁性套索工具"]]},
+ {key:"W",tools:[["objectSel","◎","对象选择工具"],["quickSel","🖌","快速选择工具"],["wand","✦","魔棒工具"]]},
+ {key:"C",tools:[["crop","⛶","裁剪工具"],["perspCrop","⬔","透视裁剪工具"],["slice","▦","切片工具"],["frame","🖼","画框工具"]]},
+ {key:"I",tools:[["eyedropper","💧","吸管工具"],["colorSampler","🎯","颜色取样器工具"],["ruler","📏","标尺工具"],["note","🗒","注释工具"]]},
+ {key:"J",tools:[["spotHeal","🩹","污点修复画笔工具"],["healBrush","✚","修复画笔工具"],["patch","⬜","修补工具"],["contentMove","⇄","内容感知移动工具"],["redEye","👁","红眼工具"]]},
+ {key:"B",tools:[["brush","🖌","画笔工具"],["pencil","✏","铅笔工具"],["colorReplace","🎨","颜色替换工具"],["mixerBrush","🌀","混合器画笔工具"]]},
+ {key:"S",tools:[["clone","⧉","仿制图章工具"],["patternStamp","▩","图案图章工具"]]},
+ {key:"Y",tools:[["historyBrush","↩","历史记录画笔工具"],["artHistory","🖼","历史记录艺术画笔工具"]]},
+ {key:"E",tools:[["eraser","⌫","橡皮擦工具"],["bgEraser","⌦","背景橡皮擦工具"],["magicEraser","✨","魔术橡皮擦工具"]]},
+ {key:"G",tools:[["gradient","▤","渐变工具"],["bucket","🪣","油漆桶工具"]]},
+ {key:"R",tools:[["blurBrush","💧","模糊工具"],["sharpenBrush","△","锐化工具"],["smudge","☝","涂抹工具"]]},
+ {key:"O",tools:[["dodge","☀","减淡工具"],["burn","🌑","加深工具"],["sponge","🧽","海绵工具"]]},
+ {key:"P",tools:[["pen","🖊","钢笔工具"],["freePen","〰","自由钢笔工具"],["curvPen","⌒","弯度钢笔工具"],["addAnchor","＋","添加锚点工具"],["delAnchor","－","删除锚点工具"],["convertPoint","∠","转换点工具"]]},
+ {key:"T",tools:[["text","T","横排文字工具"],["textV","↓T","直排文字工具"],["textMaskV","T▯","直排文字蒙版工具"],["textMaskH","T▬","横排文字蒙版工具"]]},
+ {key:"A",tools:[["pathSelect","➤","路径选择工具"],["directSelect","➜","直接选择工具"]]},
+ {key:"U",tools:[["shapeRect","▭","矩形工具"],["shapeRound","▢","圆角矩形工具"],["shapeEllipse","◯","椭圆工具"],["shapePolygon","⬠","多边形工具"],["shapeLine","╱","直线工具"],["shapeCustom","★","自定形状工具"]]},
+ {key:"H",tools:[["hand","✋","抓手工具"],["rotateView","⟳","旋转视图工具"]]},
+ {key:"Z",tools:[["zoom","🔍","缩放工具"]]}];
+const TOOLS=TOOL_GROUPS.flatMap(g=>g.tools.map(t=>[t[0],t[1],t[2],g.key]));
+function toolGroupOf(id){return TOOL_GROUPS.find(g=>g.tools.some(t=>t[0]===id))}
+function toolName(id){const t=TOOLS.find(x=>x[0]===id);return t?t[2]:id}
 const S={docW:1024,docH:768,layers:[],active:null,tool:"brush",zoom:1,panX:0,panY:0,
  fg:"#000000",bg:"#ffffff",brushSize:24,hardness:80,brushOpacity:100,tolerance:32,
- sel:null,selMask:null,selAlpha:null,lassoMode:"free",feather:0,antiAlias:true,magWidth:10,magContrast:10,history:[],histIdx:-1,cloneSrc:null,textOpts:{content:"晓寒修图",font:"Microsoft YaHei",size:64,stroke:0,strokeColor:"#ffffff"},
- shapeOpts:{kind:"rect",fill:true,lineWidth:4},gradReverse:false,layerSeq:0,docName:"未命名"};
+ sel:null,selMask:null,selAlpha:null,lassoMode:"free",feather:0,antiAlias:true,magWidth:10,magContrast:10,history:[],histIdx:-1,cloneSrc:null,textOpts:{content:"晓寒修图",font:"Microsoft YaHei",size:64,stroke:0,strokeColor:"#ffffff",spacing:0,lineHeight:1.2,align:"left",warp:"none"},
+ shapeOpts:{kind:"rect",fill:true,lineWidth:4,radius:20,sides:5,custom:"star"},gradReverse:false,layerSeq:0,docName:"未命名",
+ groupSel:{},notes:[],samplers:[],slices:[],paths:[],activePath:-1,viewAngle:0,
+ patternKind:"checker",customPattern:null,healSrc:null,historySrcCanvas:null,spongeMode:"saturate",
+ frameRect:null,noteSeq:0,gradFeather:0,editMask:false,showRulers:false,showGrid:false,snapGuides:true,guides:{v:[],h:[]},artboards:[],actionRec:null,storedSelections:{}};
 const view=$("view"),vctx=view.getContext("2d"),wrap=$("stageWrap");
 function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",2600)}
 function mkCanvas(w,h){const c=document.createElement("canvas");c.width=w;c.height=h;return c}
 function newLayer(name,fill){const c=mkCanvas(S.docW,S.docH),x=c.getContext("2d");
  if(fill){x.fillStyle=fill;x.fillRect(0,0,S.docW,S.docH)}
- return{id:++S.layerSeq,name:name||("图层 "+S.layerSeq),canvas:c,visible:true,opacity:1,blend:"source-over",x:0,y:0}}
+ return{id:++S.layerSeq,name:name||("图层 "+S.layerSeq),canvas:c,visible:true,opacity:1,blend:"source-over",x:0,y:0,isGroup:false,groupId:null,expanded:true,smart:null,mask:null}}
 function activeLayer(){return S.layers.find(l=>l.id===S.active)||S.layers[S.layers.length-1]}
 function snapshot(label){const snap={label,w:S.docW,h:S.docH,active:S.active,
  layers:S.layers.map(l=>({id:l.id,name:l.name,visible:l.visible,opacity:l.opacity,blend:l.blend,x:l.x,y:l.y,url:l.canvas.toDataURL()}))};
@@ -242,10 +370,10 @@ function render(){const w=Math.max(1,Math.round(S.docW*S.zoom)),h=Math.max(1,Mat
  px.fillStyle="#999";px.fillRect(0,0,8,8);px.fillRect(8,8,8,8);
  vctx.fillStyle=vctx.createPattern(pat,"repeat");vctx.fillRect(0,0,w,h);
  vctx.imageSmoothingEnabled=S.zoom<2;
- for(const l of S.layers){if(!l.visible)continue;vctx.globalAlpha=l.opacity;vctx.globalCompositeOperation=l.blend;
-  vctx.drawImage(l.canvas,l.x*S.zoom,l.y*S.zoom,S.docW*S.zoom,S.docH*S.zoom)}
- vctx.globalAlpha=1;vctx.globalCompositeOperation="source-over";
- if(S.sel){vctx.save();vctx.strokeStyle="#000";vctx.setLineDash([5,4]);vctx.lineWidth=1;
+ vctx.drawImage(compositeCanvas(),0,0,S.docW*S.zoom,S.docH*S.zoom);
+ if(S.sel){vctx.save();vctx.strokeStyle="#000";vctx.setLineDash([6,6]);
+  vctx.lineDashOffset=-(performance.now()/60)%12;vctx.lineWidth=1;
+  if(!S._antsRaf)S._antsRaf=requestAnimationFrame(()=>{S._antsRaf=null;if(S.sel)render()});
   const s=S.sel;vctx.beginPath();
   if(s.type==="ellipse")vctx.ellipse((s.x+s.w/2)*S.zoom,(s.y+s.h/2)*S.zoom,Math.abs(s.w/2)*S.zoom,Math.abs(s.h/2)*S.zoom,0,0,7);
   else if(s.type==="path"&&s.points&&s.points.length>1){
@@ -253,7 +381,7 @@ function render(){const w=Math.max(1,Math.round(S.docW*S.zoom)),h=Math.max(1,Mat
    s.points.forEach((pt,i)=>i?vctx.lineTo(pt.x*S.zoom,pt.y*S.zoom):vctx.moveTo(pt.x*S.zoom,pt.y*S.zoom));
    vctx.closePath()}
   else vctx.rect(s.x*S.zoom,s.y*S.zoom,s.w*S.zoom,s.h*S.zoom);
-  vctx.stroke();vctx.strokeStyle="#fff";vctx.lineDashOffset=4;vctx.stroke();vctx.restore()}
+  vctx.stroke();vctx.strokeStyle="#fff";vctx.lineDashOffset=6-(performance.now()/60)%12;vctx.stroke();vctx.restore()}
  if(typeof lassoDraft!=="undefined"&&lassoDraft&&lassoDraft.points.length){
   vctx.save();vctx.strokeStyle="#31a8ff";vctx.lineWidth=1.5;vctx.setLineDash([]);
   vctx.beginPath();lassoDraft.points.forEach((pt,i)=>i?vctx.lineTo(pt.x*S.zoom,pt.y*S.zoom):vctx.moveTo(pt.x*S.zoom,pt.y*S.zoom));
@@ -268,6 +396,7 @@ function render(){const w=Math.max(1,Math.round(S.docW*S.zoom)),h=Math.max(1,Mat
   vctx.beginPath();vctx.arc(lassoDraft.points[0].x*S.zoom,lassoDraft.points[0].y*S.zoom,7,0,7);vctx.stroke();
   vctx.restore()}
  if(drag&&drag.preview)drag.preview(vctx);
+ if(typeof renderOverlays==="function")renderOverlays(vctx);
  $("stDoc").textContent=S.docName+" · "+S.docW+"×"+S.docH+" px";
  $("stZoom").textContent="缩放 "+Math.round(S.zoom*100)+"%";
  $("stSel").textContent=S.sel?("选区 "+Math.round(Math.abs(S.sel.w))+"×"+Math.round(Math.abs(S.sel.h))):"无选区"}
@@ -286,56 +415,83 @@ function renderLayers(){const box=$("layers");box.innerHTML="";$("layerCount").t
   box.appendChild(d)});
  const a=activeLayer();if(a){$("layerOpacity").value=Math.round(a.opacity*100);
   $("layerOpacityVal").textContent=Math.round(a.opacity*100)+"%";$("layerBlend").value=a.blend}}
+const BRUSH_LIKE=["brush","eraser","clone","smudge","dodge","burn","pencil","colorReplace","mixerBrush","patternStamp","historyBrush","artHistory","spotHeal","healBrush","bgEraser","blurBrush","sharpenBrush","sponge","quickSel"];
 const LASSO_MODES=[["free","自由套索"],["poly","多边形套索"],["magnetic","磁性套索"]];
-function setTool(t){if(t!=="lasso"&&typeof lassoDraft!=="undefined"&&lassoDraft)cancelLasso();
- S.tool=t;document.querySelectorAll(".tool").forEach(el=>el.classList.toggle("on",el.dataset.tool===t));
- $("optTool").textContent=t==="lasso"?("套索工具·"+LASSO_MODES.find(m=>m[0]===S.lassoMode)[1]):((TOOLS.find(x=>x[0]===t)||[])[2]||t);buildOptions();
+function setTool(t){
+ if(t==="lasso")t={free:"lassoFree",poly:"lassoPoly",magnetic:"lassoMag"}[S.lassoMode]||"lassoFree";
+ if(!t.startsWith("lasso")&&typeof lassoDraft!=="undefined"&&lassoDraft)cancelLasso();
+ if(typeof penDraft!=="undefined"&&penDraft&&!["pen","freePen","curvPen"].includes(t))finishPenDraft(false);
+ const g=toolGroupOf(t);if(g)S.groupSel[g.key]=t;
+ if(t.startsWith("lasso"))S.lassoMode={lassoFree:"free",lassoPoly:"poly",lassoMag:"magnetic"}[t];
+ S.tool=t;
+ if(typeof refreshToolbar==="function")refreshToolbar();
+ $("optTool").textContent=toolName(t);buildOptions();
  view.style.cursor=t==="hand"?"grab":t==="zoom"?"zoom-in":"crosshair"}
+function cycleGroup(key){const g=TOOL_GROUPS.find(x=>x.key===key);if(!g)return;
+ const cur=S.groupSel[key]||g.tools[0][0];
+ const idx=g.tools.findIndex(t=>t[0]===cur);
+ const next=g.tools[(idx+1)%g.tools.length][0];setTool(next);
+ toast(toolName(next)+"（Shift+"+key+" 切换）")}
+function selectGroup(key){const g=TOOL_GROUPS.find(x=>x.key===key);if(!g)return;
+ setTool(S.groupSel[key]||g.tools[0][0])}
 function optRange(label,min,max,val,unit,cb){return`<label>${label}<input type="range" min="${min}" max="${max}" value="${val}" data-cb="${cb}"><span>${val}${unit}</span></label>`}
 function buildOptions(){const b=$("optBody");let h="";
  const brushOpts=optRange("大小",1,300,S.brushSize,"px","brushSize")+optRange("硬度",0,100,S.hardness,"%","hardness")+optRange("不透明度",1,100,S.brushOpacity,"%","brushOpacity");
- if(["brush","eraser","clone","smudge","dodge","burn"].includes(S.tool))h=brushOpts;
+ if(BRUSH_LIKE.includes(S.tool))h=brushOpts;
  if(S.tool==="clone")h+=`<span style="color:var(--mut)">Alt+点击取样${S.cloneSrc?"（已取样）":""}</span>`;
- if(S.tool==="wand"||S.tool==="bucket")h=optRange("容差",0,255,S.tolerance,"","tolerance");
- if(S.tool==="gradient")h=`<label><input type="checkbox" id="gradRev" ${S.gradReverse?"checked":""}>反向</label><span style="color:var(--mut)">拖拽填充前景→背景渐变</span>`;
+ if(["wand","bucket","objectSel","magicEraser","bgEraser"].includes(S.tool))h+=optRange("容差",0,255,S.tolerance,"","tolerance");
+ if(false)h=optRange("容差",0,255,S.tolerance,"","tolerance");
+ if(S.tool==="gradient")h=`<label><input type="checkbox" id="gradRev" ${S.gradReverse?"checked":""}>反向</label>`
+  +optRange("边缘羽化",0,100,S.gradFeather,"px","gradFeather")
+  +`<span style="color:var(--mut)">拖拽填充前景→背景渐变，选区边缘按羽化值渐变过渡</span>`;
  if(S.tool==="crop")h=`<span style="color:var(--mut)">拖拽框选后双击或按 Enter 裁剪，Esc 取消</span>`;
- if(S.tool==="text")h=`<label>文字<input id="txtContent" value="${S.textOpts.content.replace(/"/g,"&quot;")}" style="width:140px"></label>
+ if(["text","textV","textMaskH","textMaskV"].includes(S.tool))h=`<label>文字<input id="txtContent" value="${S.textOpts.content.replace(/"/g,"&quot;")}" style="width:140px"></label>
   <label>字体<select id="txtFont">${["Microsoft YaHei","SimSun","SimHei","KaiTi","Arial","Georgia"].map(f=>`<option ${f===S.textOpts.font?"selected":""}>${f}</option>`).join("")}</select></label>
   ${optRange("字号",8,300,S.textOpts.size,"px","textSize")}${optRange("描边",0,20,S.textOpts.stroke,"px","textStroke")}
-  <label>描边色<input type="color" id="txtStrokeColor" value="${S.textOpts.strokeColor}"></label><span style="color:var(--mut)">点击画布放置</span>`;
- if(S.tool==="shape")h=`<label>形状<select id="shapeKind">${[["rect","矩形"],["ellipse","椭圆"],["line","直线"]].map(o=>`<option value="${o[0]}" ${o[0]===S.shapeOpts.kind?"selected":""}>${o[1]}</option>`).join("")}</select></label>
+  <label>描边色<input type="color" id="txtStrokeColor" value="${S.textOpts.strokeColor}"></label>
+  ${optRange("字距",0,50,S.textOpts.spacing,"px","textSpacing")}
+  <label>行距<input type="range" min="8" max="30" value="${Math.round(S.textOpts.lineHeight*10)}" data-cb="textLineHeight"><span>${S.textOpts.lineHeight}</span></label>
+  <label>对齐<select id="txtAlign">${[["left","左"],["center","中"],["right","右"]].map(o=>`<option value="${o[0]}" ${o[0]===S.textOpts.align?"selected":""}>${o[1]}</option>`).join("")}</select></label>
+  <label>变形<select id="txtWarp">${[["none","无"],["arc","拱形"],["wave","波浪"],["path","沿路径"]].map(o=>`<option value="${o[0]}" ${o[0]===S.textOpts.warp?"selected":""}>${o[1]}</option>`).join("")}</select></label>
+  <span style="color:var(--mut)">点击画布放置（沿路径需先用钢笔建路径）</span>`;
+ if(S.tool==="shapeLegacy")h=`<label>形状<select id="shapeKind">${[["rect","矩形"],["ellipse","椭圆"],["line","直线"]].map(o=>`<option value="${o[0]}" ${o[0]===S.shapeOpts.kind?"selected":""}>${o[1]}</option>`).join("")}</select></label>
   <label><input type="checkbox" id="shapeFill" ${S.shapeOpts.fill?"checked":""}>填充</label>${optRange("线宽",1,60,S.shapeOpts.lineWidth,"px","shapeLine")}`;
  if(S.tool==="zoom")h=`<button id="zoomIn">放大 +</button><button id="zoomOut">缩小 −</button><button id="zoomFit">适合屏幕</button><button id="zoom100">100%</button>`;
  if(S.tool==="move")h=`<span style="color:var(--mut)">拖拽移动当前图层，方向键微移（Shift=10px）</span>`;
- if(["rectSel","ellipseSel"].includes(S.tool))h=`<button id="selAll2">全选 Ctrl+A</button><button id="selNone2">取消选择 Ctrl+D</button><button id="selFill">填充前景 Alt+Del</button><button id="selDel">删除选区内容 Del</button><button id="selInv">反选 Ctrl+Shift+I</button>`;
- if(S.tool==="lasso"){h=LASSO_MODES.map(m=>`<button data-lmode="${m[0]}" class="${S.lassoMode===m[0]?"on":""}">${m[1]}</button>`).join("")
+ if(["rectSel","ellipseSel","singleRow","singleCol","objectSel","quickSel","wand"].includes(S.tool))h=`<button id="selAll2">全选 Ctrl+A</button><button id="selNone2">取消选择 Ctrl+D</button><button id="selFill">填充前景 Alt+Del</button><button id="selDel">删除选区内容 Del</button><button id="selInv">反选 Ctrl+Shift+I</button>`;
+ if(S.tool.startsWith("lasso")){h=LASSO_MODES.map(m=>`<button data-lmode="${m[0]}" class="${S.lassoMode===m[0]?"on":""}">${m[1]}</button>`).join("")
   +optRange("羽化",0,100,S.feather,"px","feather")
   +`<label><input type="checkbox" id="aaCheck" ${S.antiAlias?"checked":""}>消除锯齿</label>`;
   if(S.lassoMode==="magnetic")h+=optRange("宽度",1,40,S.magWidth,"px","magWidth")+optRange("对比度",1,100,S.magContrast,"%","magContrast");
   h+=`<span style="color:var(--mut)">${S.lassoMode==="free"?"按住拖动勾选，松开闭合":S.lassoMode==="poly"?"点击定点，双击/回车/点回起点闭合，Esc 取消，退格删点":"点击起点后沿边缘移动自动吸附，双击/回车闭合，Esc 取消"}（Shift+L 切换）</span>`
   +`<button id="selFill">填充前景</button><button id="selDel">删除选区内容</button><button id="selInv">反选</button><button id="selNone2">取消选择</button>`}
+ if(typeof newToolOptions==="function")h+=newToolOptions();
  b.innerHTML=h;
- b.querySelectorAll("input[type=range]").forEach(r=>r.oninput=()=>{const v=+r.value;r.nextElementSibling.textContent=v+(r.dataset.cb==="tolerance"?"":["brushSize","textSize","shapeLine","feather","magWidth"].includes(r.dataset.cb)?"px":"%");
+ b.querySelectorAll("input[type=range]").forEach(r=>r.oninput=()=>{const v=+r.value;r.nextElementSibling.textContent=v+(r.dataset.cb==="tolerance"?"":["brushSize","textSize","shapeLine","feather","magWidth","gradFeather"].includes(r.dataset.cb)?"px":"%");
   if(r.dataset.cb==="brushSize")S.brushSize=v;if(r.dataset.cb==="hardness")S.hardness=v;
   if(r.dataset.cb==="brushOpacity")S.brushOpacity=v;if(r.dataset.cb==="tolerance")S.tolerance=v;
   if(r.dataset.cb==="textSize")S.textOpts.size=v;if(r.dataset.cb==="textStroke")S.textOpts.stroke=v;
   if(r.dataset.cb==="shapeLine")S.shapeOpts.lineWidth=v;
   if(r.dataset.cb==="feather")S.feather=v;if(r.dataset.cb==="magWidth")S.magWidth=v;
-  if(r.dataset.cb==="magContrast")S.magContrast=v});
+  if(r.dataset.cb==="magContrast")S.magContrast=v;if(r.dataset.cb==="gradFeather")S.gradFeather=v;if(r.dataset.cb==="textSpacing")S.textOpts.spacing=v;if(r.dataset.cb==="textLineHeight"){S.textOpts.lineHeight=v/10;r.nextElementSibling.textContent=S.textOpts.lineHeight}});
  const bind=(id,fn)=>{const e=$(id);if(e)e.onclick=fn};
  bind("zoomIn",()=>setZoom(S.zoom*1.25));bind("zoomOut",()=>setZoom(S.zoom/1.25));
  bind("zoomFit",()=>fitZoom());bind("zoom100",()=>setZoom(1));
  bind("selAll2",selectAll);bind("selNone2",deselect);bind("selFill",()=>fillSelection(S.fg));bind("selDel",deleteSelection);
  bind("selInv",()=>invertSelection());
  b.querySelectorAll("[data-lmode]").forEach(btn=>btn.onclick=()=>{S.lassoMode=btn.dataset.lmode;
-  if(typeof lassoDraft!=="undefined"&&lassoDraft)cancelLasso();setTool("lasso")});
+  if(typeof lassoDraft!=="undefined"&&lassoDraft)cancelLasso();
+  setTool({free:"lassoFree",poly:"lassoPoly",magnetic:"lassoMag"}[S.lassoMode])});
  const aa=$("aaCheck");if(aa)aa.onchange=()=>S.antiAlias=aa.checked;
  const tc=$("txtContent");if(tc)tc.oninput=()=>S.textOpts.content=tc.value;
  const tf=$("txtFont");if(tf)tf.onchange=()=>S.textOpts.font=tf.value;
  const ts=$("txtStrokeColor");if(ts)ts.oninput=()=>S.textOpts.strokeColor=ts.value;
+ const ta=$("txtAlign");if(ta)ta.onchange=()=>S.textOpts.align=ta.value;
+ const tw=$("txtWarp");if(tw)tw.onchange=()=>S.textOpts.warp=tw.value;
  const sk=$("shapeKind");if(sk)sk.onchange=()=>S.shapeOpts.kind=sk.value;
  const sf=$("shapeFill");if(sf)sf.onchange=()=>S.shapeOpts.fill=sf.checked;
- const gr=$("gradRev");if(gr)gr.onchange=()=>S.gradReverse=gr.checked}
+ const gr=$("gradRev");if(gr)gr.onchange=()=>S.gradReverse=gr.checked;
+ if(typeof bindNewOptions==="function")bindNewOptions(b)}
 function setZoom(z,cx,cy){const r=wrap.getBoundingClientRect();cx=cx??r.width/2;cy=cy??r.height/2;
  const nz=Math.min(16,Math.max(.02,z)),k=nz/S.zoom;
  S.panX=cx-(cx-S.panX)*k;S.panY=cy-(cy-S.panY)*k;S.zoom=nz;render()}
@@ -370,7 +526,7 @@ function featherSelection(){if(!S.sel){toast("先建立选区");return}
  S.selAlpha=featherMask(alpha,S.docW,S.docH,r);
  S.selMask=new Uint8Array(S.docW*S.docH);
  for(let i=0;i<alpha.length;i++)S.selMask[i]=S.selAlpha[i]>127?1:0;
- if(S.tool==="lasso")buildOptions();render();toast("已羽化选区 "+r+"px")}
+ if(S.tool.startsWith("lasso"))buildOptions();render();toast("已羽化选区 "+r+"px")}
 function selAlphaApply(l,fn){const x=l.canvas.getContext("2d");
  const img=x.getImageData(0,0,S.docW,S.docH),d=img.data;
  for(let dy=0;dy<S.docH;dy++)for(let dx=0;dx<S.docW;dx++){
@@ -395,8 +551,13 @@ function deleteSelection(){const l=activeLayer();if(!l||!S.sel){toast("先建立
  x.clearRect(0,0,S.docW,S.docH);x.restore();snapshot("删除选区内容");render();renderLayers()}
 /* ===== 指针工具 ===== */
 let drag=null;
-function docPos(e){const r=view.getBoundingClientRect();
- return{x:(e.clientX-r.left)/S.zoom,y:(e.clientY-r.top)/S.zoom,sx:e.clientX-wrap.getBoundingClientRect().left,sy:e.clientY-wrap.getBoundingClientRect().top}}
+function docPos(e){const wr=wrap.getBoundingClientRect();
+ const sx=e.clientX-wr.left,sy=e.clientY-wr.top;
+ if(S.viewAngle){const cx=S.panX+S.docW*S.zoom/2,cy=S.panY+S.docH*S.zoom/2;
+  const a=-S.viewAngle*Math.PI/180,dx=sx-cx,dy=sy-cy;
+  const rx=dx*Math.cos(a)-dy*Math.sin(a),ry=dx*Math.sin(a)+dy*Math.cos(a);
+  return{x:S.docW/2+rx/S.zoom,y:S.docH/2+ry/S.zoom,sx,sy}}
+ return{x:(sx-S.panX)/S.zoom,y:(sy-S.panY)/S.zoom,sx,sy}}
 function stamp(ctx,x,y,color,alpha,erase){const r=S.brushSize/2,hard=Math.max(.01,S.hardness/100);
  ctx.save();ctx.globalAlpha=alpha;
  if(erase)ctx.globalCompositeOperation="destination-out";
@@ -406,7 +567,9 @@ function stamp(ctx,x,y,color,alpha,erase){const r=S.brushSize/2,hard=Math.max(.0
 function strokeTo(ctx,from,to,fn){const d=Math.hypot(to.x-from.x,to.y-from.y),step=Math.max(1,S.brushSize/6),n=Math.max(1,Math.ceil(d/step));
  for(let i=1;i<=n;i++)fn(from.x+(to.x-from.x)*i/n,from.y+(to.y-from.y)*i/n)}
 function layerCtx(l){const x=l.canvas.getContext("2d");x.save();x.translate(-l.x,-l.y);clipSelection(x);return x}
-function paintAt(p,last){const l=activeLayer();if(!l)return;const x=layerCtx(l),a=S.brushOpacity/100;
+function paintAt(p,last){const l=activeLayer();if(!l)return;
+ if(typeof paintNewAt==="function"&&paintNewAt(p,last,l))return;
+ const x=layerCtx(l),a=S.brushOpacity/100;
  if(S.tool==="brush")strokeTo(x,last,p,(cx,cy)=>stamp(x,cx,cy,S.fg,a,false));
  else if(S.tool==="eraser")strokeTo(x,last,p,(cx,cy)=>stamp(x,cx,cy,"#000000",a,true));
  else if(S.tool==="dodge"||S.tool==="burn"){x.globalCompositeOperation=S.tool==="dodge"?"overlay":"multiply";
@@ -484,7 +647,8 @@ view.addEventListener("pointerdown",e=>{view.setPointerCapture(e.pointerId);cons
  if(S.tool==="zoom"){setZoom(S.zoom*(e.altKey?.5:2),p.sx,p.sy);return}
  if(S.tool==="eyedropper"){const comp=compositeCanvas(),d=comp.getContext("2d").getImageData(Math.max(0,Math.min(S.docW-1,p.x|0)),Math.max(0,Math.min(S.docH-1,p.y|0)),1,1).data;
   const hex=rgbHex(d[0],d[1],d[2]);if(e.altKey)setBg(hex);else setFg(hex);toast("取色 "+hex);return}
- if(S.tool==="lasso"){lassoDown(p);return}
+ if(S.tool.startsWith("lasso")){lassoDown(p);return}
+ if(typeof newToolDown==="function"&&newToolDown(e,p))return;
  if(S.tool==="wand"){wandSelect(p);return}
  if(S.tool==="bucket"){bucketFill(p);return}
  if(S.tool==="text"){if(!l)return;const x=layerCtx(l);
@@ -495,40 +659,54 @@ view.addEventListener("pointerdown",e=>{view.setPointerCapture(e.pointerId);cons
  if(S.tool==="clone"&&e.altKey){S.cloneSrc={x:p.x,y:p.y};buildOptions();toast("仿制图章已取样");return}
  drag={type:S.tool,start:p,last:p,layer:l,ox:l?l.x:0,oy:l?l.y:0,
   cloneCanvas:S.tool==="clone"?compositeCanvas():null};
- if(["brush","eraser","clone","smudge","dodge","burn"].includes(S.tool)){
+ if(BRUSH_LIKE.includes(S.tool)){
   if(S.tool==="clone"&&!S.cloneSrc){toast("先 Alt+点击取样");drag=null;return}
+  if(typeof brushStrokeStart==="function")brushStrokeStart(p);
   paintAt(p,p)}
 });
 view.addEventListener("pointermove",e=>{const p=docPos(e);
  $("stPos").textContent="X:"+Math.round(p.x)+" Y:"+Math.round(p.y);
  const bc=$("brushCursor");
- if(["brush","eraser","clone","smudge","dodge","burn"].includes(S.tool)){
+ if(BRUSH_LIKE.includes(S.tool)){
   bc.style.display="block";const d=S.brushSize*S.zoom;
   bc.style.width=bc.style.height=d+"px";bc.style.left=(p.sx-d/2)+"px";bc.style.top=(p.sy-d/2)+"px";
  }else bc.style.display="none";
- if(S.tool==="lasso"&&lassoDraft&&(lassoDraft.mode!=="free"||drag)){lassoMove(p);if(!drag)return}
+ if(S.tool.startsWith("lasso")&&lassoDraft&&(lassoDraft.mode!=="free"||drag)){lassoMove(p);if(!drag)return}
  if(!drag)return;
  if(drag.type==="pan"){S.panX=drag.px+e.clientX-drag.sx;S.panY=drag.py+e.clientY-drag.sy;render();return}
- if(drag.type==="move"&&drag.layer){drag.layer.x=drag.ox+(p.x-drag.start.x);drag.layer.y=drag.oy+(p.y-drag.start.y);render();return}
- if(["brush","eraser","clone","smudge","dodge","burn"].includes(drag.type)){paintAt(p,drag.last);drag.last=p;return}
- if(["rectSel","ellipseSel","crop","shape","gradient"].includes(drag.type)){
+ if(drag.type==="move"&&drag.layer){let dx=p.x-drag.start.x,dy=p.y-drag.start.y;
+  if(S.snapGuides){S.guides.v.forEach(gx=>{if(Math.abs(drag.ox+dx-gx)<7)dx=gx-drag.ox});
+   S.guides.h.forEach(gy=>{if(Math.abs(drag.oy+dy-gy)<7)dy=gy-drag.oy})}
+  const targets=drag.layer.linked?S.layers.filter(l=>l.linked&&!l.isGroup):[drag.layer];
+  if(!drag.origins)drag.origins=targets.map(l=>({l,x:l.x,y:l.y}));
+  drag.origins.forEach(o=>{if(!o.l.locked){o.l.x=o.x+dx;o.l.y=o.y+dy}});
+  render();return}
+ if(typeof newToolMove==="function"&&newToolMove(e,p))return;
+ if(BRUSH_LIKE.includes(drag.type)){paintAt(p,drag.last);drag.last=p;return}
+ if(["rectSel","ellipseSel","singleRow","singleCol","crop","gradient","slice","frame","patch","contentMove","redEye","shapeRect","shapeRound","shapeEllipse","shapePolygon","shapeLine","shapeCustom","ruler"].includes(drag.type)){
   drag.cur=p;const r={x:drag.start.x,y:drag.start.y,w:p.x-drag.start.x,h:p.y-drag.start.y};drag.rect=r;
   drag.preview=ctx=>{ctx.save();ctx.strokeStyle="#31a8ff";ctx.setLineDash([6,4]);ctx.lineWidth=1.5;ctx.beginPath();
-   if(drag.type==="ellipseSel"||(drag.type==="shape"&&S.shapeOpts.kind==="ellipse"))
+   if(drag.type==="ellipseSel"||drag.type==="shapeEllipse")
     ctx.ellipse((r.x+r.w/2)*S.zoom,(r.y+r.h/2)*S.zoom,Math.abs(r.w/2)*S.zoom,Math.abs(r.h/2)*S.zoom,0,0,7);
-   else if(drag.type==="gradient"||(drag.type==="shape"&&S.shapeOpts.kind==="line")){
+   else if(drag.type==="gradient"||drag.type==="shapeLine"||drag.type==="ruler"){
     ctx.moveTo(drag.start.x*S.zoom,drag.start.y*S.zoom);ctx.lineTo(p.x*S.zoom,p.y*S.zoom)}
    else ctx.rect(r.x*S.zoom,r.y*S.zoom,r.w*S.zoom,r.h*S.zoom);
    ctx.stroke();ctx.restore()};render()}
 });
-view.addEventListener("pointerup",e=>{if(!drag)return;const p=docPos(e),d=drag;drag=null;
+view.addEventListener("pointerup",e=>{if(typeof newToolUp==="function"&&newToolUp(e))return;
+ if(!drag)return;const p=docPos(e),d=drag;drag=null;
  if(d.type==="lassoFree"){closeLasso();return}
- if(["brush","eraser","clone","smudge","dodge","burn"].includes(d.type)){
-  snapshot({brush:"画笔",eraser:"橡皮擦",clone:"仿制图章",smudge:"涂抹",dodge:"减淡",burn:"加深"}[d.type]);renderLayers();return}
+ if(BRUSH_LIKE.includes(d.type)){
+  if(typeof brushStrokeEnd==="function")brushStrokeEnd(d);
+  snapshot(toolName(d.type));renderLayers();return}
  if(d.type==="move"){snapshot("移动图层");return}
- if(d.type==="rectSel"||d.type==="ellipseSel"){const r=d.rect;
-  if(r&&Math.abs(r.w)>2&&Math.abs(r.h)>2){S.sel={type:d.type==="ellipseSel"?"ellipse":"rect",
-   x:Math.min(r.x,r.x+r.w),y:Math.min(r.y,r.y+r.h),w:Math.abs(r.w),h:Math.abs(r.h)};S.selMask=null;S.selAlpha=null}
+ if(["rectSel","ellipseSel","singleRow","singleCol"].includes(d.type)){const r=d.rect;
+  if(r&&(Math.abs(r.w)>1||Math.abs(r.h)>1)){
+   if(d.type==="singleRow")S.sel={type:"rect",x:Math.min(r.x,r.x+r.w),y:Math.round(d.start.y),w:Math.abs(r.w)||S.docW,h:1};
+   else if(d.type==="singleCol")S.sel={type:"rect",x:Math.round(d.start.x),y:Math.min(r.y,r.y+r.h),w:1,h:Math.abs(r.h)||S.docH};
+   else S.sel={type:d.type==="ellipseSel"?"ellipse":"rect",
+    x:Math.min(r.x,r.x+r.w),y:Math.min(r.y,r.y+r.h),w:Math.abs(r.w),h:Math.abs(r.h)};
+   S.selMask=null;S.selAlpha=null}
   render();return}
  if(d.type==="crop"){if(d.rect&&Math.abs(d.rect.w)>4){pendingCrop=d.rect;toast("双击或按 Enter 确认裁剪，Esc 取消")}render();return}
  if(d.type==="shape"&&d.rect){const l=activeLayer(),x=layerCtx(l),r=d.rect;
@@ -538,11 +716,24 @@ view.addEventListener("pointerup",e=>{if(!drag)return;const p=docPos(e),d=drag;d
   else x.rect(r.x,r.y,r.w,r.h);
   if(S.shapeOpts.fill&&S.shapeOpts.kind!=="line")x.fill();else x.stroke();
   x.restore();snapshot("形状");render();renderLayers();return}
- if(d.type==="gradient"){const l=activeLayer(),x=layerCtx(l);
-  const g=x.createLinearGradient(d.start.x,d.start.y,p.x,p.y);
+ if(d.type==="gradient"){const l=activeLayer();
+  const tmp=mkCanvas(S.docW,S.docH),tx=tmp.getContext("2d");
+  const g=tx.createLinearGradient(d.start.x,d.start.y,p.x,p.y);
   g.addColorStop(0,S.gradReverse?S.bg:S.fg);g.addColorStop(1,S.gradReverse?S.fg:S.bg);
-  x.fillStyle=g;x.fillRect(0,0,S.docW,S.docH);x.restore();
-  snapshot("渐变填充");render();renderLayers();return}
+  tx.fillStyle=g;tx.fillRect(0,0,S.docW,S.docH);
+  if(S.sel||S.gradFeather>0){ensureSelMask();
+   let alpha=S.selAlpha;
+   if(!alpha){alpha=new Uint8Array(S.docW*S.docH);
+    for(let i=0;i<alpha.length;i++)alpha[i]=S.selMask[i]?255:0}
+   if(S.gradFeather>0)alpha=featherMask(alpha,S.docW,S.docH,S.gradFeather);
+   const img=tx.getImageData(0,0,S.docW,S.docH);
+   for(let i=0;i<alpha.length;i++)img.data[i*4+3]=Math.round(img.data[i*4+3]*alpha[i]/255);
+   tx.putImageData(img,0,0)}
+  const x=l.canvas.getContext("2d");
+  x.save();x.translate(-l.x,-l.y);x.globalAlpha=S.brushOpacity/100;
+  x.drawImage(tmp,0,0);x.restore();
+  snapshot("渐变填充"+(S.gradFeather>0?"（边缘羽化 "+S.gradFeather+"px）":""));
+  render();renderLayers();return}
  render()});
 view.addEventListener("dblclick",()=>{if(lassoDraft&&lassoDraft.mode!=="free"){closeLasso();return}
  if(pendingCrop){applyCrop(pendingCrop);pendingCrop=null}});
@@ -663,29 +854,45 @@ function psdRead(buf){const b=new Uint8Array(buf);let p=0;
 if(typeof module!=="undefined"&&module.exports){module.exports.psdWrite=psdWrite;module.exports.psdRead=psdRead}
 function openPSD(file){file.arrayBuffer().then(buf=>{try{
   const doc=psdRead(buf);S.docW=doc.w;S.docH=doc.h;S.docName=file.name.replace(/\.psd$/i,"");
-  S.layers=doc.layers.map(o=>{const l=newLayer(o.name);l.x=o.x;l.y=o.y;l.opacity=o.opacity;l.blend=o.blend;
+  S.layers=[];const groupMap={};
+  doc.layers.forEach(o=>{let name=o.name,groupName=null;
+   const slash=name.indexOf("/");
+   if(slash>0){groupName=name.slice(0,slash);name=name.slice(slash+1)}
+   const l=newLayer(name);l.x=o.x;l.y=o.y;l.opacity=o.opacity;l.blend=o.blend;
    if(o.w>0&&o.h>0){const t=mkCanvas(o.w,o.h);t.getContext("2d").putImageData(new ImageData(o.data,o.w,o.h),0,0);
-    l.canvas.getContext("2d").drawImage(t,0,0)}return l});
+    l.canvas.getContext("2d").drawImage(t,0,0)}
+   if(/智能对象|Smart Object/i.test(name)){const src=mkCanvas(S.docW,S.docH);
+    src.getContext("2d").drawImage(l.canvas,l.x,l.y);
+    l.smart={src,scale:1,angle:0,cx:S.docW/2,cy:S.docH/2};l.x=0;l.y=0}
+   if(groupName){if(!groupMap[groupName]){const g=newLayer(groupName);
+     g.isGroup=true;g.expanded=true;groupMap[groupName]=g}
+    l.groupId=groupMap[groupName].id}
+   S.layers.push(l)});
+  Object.values(groupMap).forEach(g=>S.layers.push(g));
+  if(typeof normalizeGroups==="function")normalizeGroups();
   if(!S.layers.length)S.layers=[newLayer("背景","#ffffff")];
   S.active=S.layers[S.layers.length-1].id;deselect();
   snapshot("打开 PSD");fitZoom();renderLayers();
-  toast("PSD 已打开："+doc.layers.length+" 个图层"+(doc.complex?"（含复杂效果，仅保留像素层）":""));
+  toast("PSD 已打开："+doc.layers.length+" 个图层"+(doc.complex?"（含复杂效果，仅保留像素层；智能对象按名称标识恢复）":""));
  }catch(err){toast("PSD 打开失败："+err.message)}})}
-function exportPSD(){const doc={w:S.docW,h:S.docH,layers:S.layers.map(l=>{
+function exportPSD(){const layers=[];
+ S.layers.forEach(l=>{if(l.isGroup)return;
+  const g=typeof groupOf==="function"?groupOf(l):null;
   const x=l.canvas.getContext("2d");
-  return{name:l.name,x:Math.round(l.x),y:Math.round(l.y),w:S.docW,h:S.docH,
-   opacity:l.visible?l.opacity:0,blend:l.blend,
-   data:x.getImageData(0,0,S.docW,S.docH).data}})};
- const bytes=psdWrite(doc);
+  layers.push({name:(g?g.name+"/":"")+l.name+(l.smart&&!/智能对象/.test(l.name)?"（智能对象）":""),
+   x:Math.round(l.x),y:Math.round(l.y),w:S.docW,h:S.docH,
+   opacity:(l.visible&&(!g||g.visible))?l.opacity*(g?g.opacity:1):0,blend:l.blend,
+   data:x.getImageData(0,0,S.docW,S.docH).data})});
+ const bytes=psdWrite({w:S.docW,h:S.docH,layers});
  downloadBlob(new Blob([bytes],{type:"image/vnd.adobe.photoshop"}),S.docName+".psd");
- toast("PSD 已导出（基础图层结构，复杂效果仅保留像素层）")}
+ toast("PSD 已导出（图层组以「组名/图层」标识、智能对象以名称标识，像素层结构）")}
 function downloadBlob(blob,name){const a=document.createElement("a");
  a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 /* ===== 调整与滤镜 ===== */
 function showModal(html){$("modalBox").innerHTML=html;$("modal").classList.add("show")}
 function closeModal(){$("modal").classList.remove("show");stopScan()}
 $("modal").addEventListener("click",e=>{if(e.target.id==="modal")closeModal()});
-function adjustDialog(title,fields,applyFn){const l=activeLayer();if(!l)return;
+function adjustDialog(title,fields,applyFn){const l=activeLayer();if(!l)return;if(l.isGroup){toast("图层组不能直接调整，请选择组内图层");return}
  const orig=l.canvas.getContext("2d").getImageData(0,0,S.docW,S.docH);
  const vals={};fields.forEach(f=>vals[f[0]]=f[3]);
  const preview=()=>{const x=l.canvas.getContext("2d");
@@ -697,7 +904,7 @@ function adjustDialog(title,fields,applyFn){const l=activeLayer();if(!l)return;
  fields.forEach(f=>{$("adj_"+f[0]).oninput=e=>{vals[f[0]]=+e.target.value;$("adjv_"+f[0]).textContent=e.target.value;preview()}});
  $("adjCancel").onclick=()=>{l.canvas.getContext("2d").putImageData(orig,0,0);render();closeModal()};
  $("adjOk").onclick=()=>{snapshot(title);renderLayers();closeModal()};preview()}
-function pixelOp(label,fn){const l=activeLayer();if(!l)return;const x=l.canvas.getContext("2d");
+function pixelOp(label,fn){const l=activeLayer();if(!l)return;if(l.isGroup){toast("图层组不能直接处理，请选择组内图层");return}if(l.smart)l.smart=null;const x=l.canvas.getContext("2d");
  const img=x.getImageData(0,0,S.docW,S.docH);fn(img.data);x.putImageData(img,0,0);
  snapshot(label);render();renderLayers()}
 const ADJUST={
@@ -737,7 +944,7 @@ const ADJUST={
   $("cvCancel").onclick=()=>{l.canvas.getContext("2d").putImageData(orig,0,0);render();closeModal()};
   $("cvOk").onclick=()=>{snapshot("曲线");renderLayers();closeModal()};draw()}
 };
-function canvasFilter(label,fn){const l=activeLayer();if(!l)return;
+function canvasFilter(label,fn){const l=activeLayer();if(!l)return;if(l.isGroup){toast("图层组不能直接处理，请选择组内图层");return}if(l.smart)l.smart=null;
  const src=mkCanvas(S.docW,S.docH);src.getContext("2d").drawImage(l.canvas,0,0);
  const x=l.canvas.getContext("2d");x.save();x.clearRect(0,0,S.docW,S.docH);fn(x,src);x.restore();
  snapshot(label);render();renderLayers()}
@@ -832,35 +1039,1800 @@ function mergeDown(){const i=S.layers.findIndex(x=>x.id===S.active);
 function flatten(){const c=compositeCanvas(),l=newLayer("背景");
  l.canvas.getContext("2d").drawImage(c,0,0);S.layers=[l];S.active=l.id;
  snapshot("拼合图像");renderLayers();render()}
+/* ===== v1.0.2 工具补全 / 图层组 / 智能对象 ===== */
+let penDraft=null,perspQuad=null,patchState=null,rulerLine=null,mixerColor=null,strokeMask=null,healOffset=null;
+function hint(t){return`<span style="color:var(--mut)">${t}</span>`}
+function newToolOptions(){const t=S.tool;let h="";
+ if(t==="objectSel")h+=hint("点击物体自动选中相近颜色区域（本地颜色区域生长算法）");
+ if(t==="quickSel")h+=hint("按住拖动涂抹要选的区域，自动扩展到相近颜色");
+ if(t==="perspCrop")h+=hint("依次点击 4 个角点（左上→右上→右下→左下），自动透视校正裁剪")+(perspQuad&&perspQuad.length?`<button id="perspCancel">取消角点（${perspQuad.length}/4）</button>`:"");
+ if(t==="slice")h+=hint(`拖拽画切片（已有 ${S.slices.length} 个）`)+`<button id="sliceExport">导出全部切片 PNG</button><button id="sliceClear">清除切片</button>`;
+ if(t==="frame")h+=hint("拖拽画画框，再选择图片填入（自动裁切适配）")+(S.frameRect?`<button id="frameFill">选择图片填入画框</button>`:"");
+ if(t==="colorSampler")h+=hint("点击添加取样点（最多4个），Alt+点击删除")+S.samplers.map((s,i)=>`<span>取样${i+1} ${s.hex} RGB(${s.r},${s.g},${s.b})</span>`).join("")+(S.samplers.length?`<button id="samplerClear">清除取样点</button>`:"");
+ if(t==="ruler")h+=hint(S.rulerInfo?`距离 ${S.rulerInfo.dist.toFixed(1)}px · 角度 ${S.rulerInfo.angle.toFixed(1)}° · ΔX ${Math.round(S.rulerInfo.dx)} ΔY ${Math.round(S.rulerInfo.dy)}`:"拖拽测量距离与角度");
+ if(t==="note")h+=hint("点击画布添加注释，点击已有注释编辑/删除")+S.notes.map((n,i)=>`<button data-note="${i}">注释${i+1}：${n.text.slice(0,10)}</button>`).join("");
+ if(t==="spotHeal")h+=hint("涂抹瑕疵处，松开后用周围像素扩散修复");
+ if(t==="healBrush")h+=hint("Alt+点击取样，再涂抹修复（颜色自动融合）"+(S.healSrc?"（已取样）":""));
+ if(t==="patch")h+=hint(patchState?"已框选修补区：在框内按住拖到完好区域，松开完成修补":"先拖拽框选要修补的区域");
+ if(t==="contentMove")h+=hint("拖拽框选物体，再在框内拖动移动，原位置自动用周围像素填充");
+ if(t==="redEye")h+=hint("拖拽框住眼睛区域，自动去除红眼");
+ if(t==="pencil")h+=hint("硬边铅笔（无羽化）");
+ if(t==="colorReplace")h+=hint("涂抹把颜色替换为前景色，保留明暗");
+ if(t==="mixerBrush")h+=hint("混合器画笔：边画边拾取画布颜色与前景色混合");
+ if(t==="patternStamp")h+=`<label>图案<select id="patternKind">${[["checker","棋盘格"],["dots","圆点"],["stripes","条纹"],["custom","自定义（选区定义）"]].map(o=>`<option value="${o[0]}" ${o[0]===S.patternKind?"selected":""}>${o[1]}</option>`).join("")}</select></label><button id="patternDefine">用当前选区定义图案</button>`;
+ if(t==="historyBrush"||t==="artHistory")h+=hint("涂抹恢复到历史源状态"+(t==="artHistory"?"（艺术化笔触）":""))+`<button id="histSrcInit">源=初始状态</button><button id="histSrcNow">源=当前状态</button>`;
+ if(t==="bgEraser")h+=hint("擦除与笔尖中心颜色相近的像素（容差可调）");
+ if(t==="magicEraser")h+=hint("点击擦除相近颜色的连通区域（容差可调）");
+ if(t==="sponge")h+=`<label>模式<select id="spongeMode"><option value="saturate" ${S.spongeMode==="saturate"?"selected":""}>加色（饱和）</option><option value="desaturate" ${S.spongeMode==="desaturate"?"selected":""}>去色</option></select></label>`;
+ if(["pen","freePen","curvPen","addAnchor","delAnchor","convertPoint","pathSelect","directSelect"].includes(t)){
+  h+=hint({pen:"点击加锚点，拖动拉方向线；点回起点或回车完成",freePen:"按住拖动自由绘制路径，松开完成",
+   curvPen:"点击定点自动生成平滑曲线，回车完成",addAnchor:"点击路径线段添加锚点",delAnchor:"点击锚点删除",
+   convertPoint:"点击锚点切换角点/平滑点，拖动方向线调整",pathSelect:"点击路径选中，拖动整体移动",
+   directSelect:"拖动锚点/方向线精细调整"}[t]);
+  if(S.paths.length||penDraft)h+=`<button id="pathStroke">描边路径</button><button id="pathFill">填充路径</button><button id="pathSel">路径转选区</button><button id="pathDel">删除路径</button>`}
+ if(t.startsWith("shape")){h+=`<label><input type="checkbox" id="shapeFill2" ${S.shapeOpts.fill?"checked":""}>填充</label>`
+  +optRange("线宽",1,60,S.shapeOpts.lineWidth,"px","shapeLine");
+  if(t==="shapeRound")h+=`<label>圆角半径<input type="range" min="0" max="200" value="${S.shapeOpts.radius}" data-ncb="radius"><span>${S.shapeOpts.radius}px</span></label>`;
+  if(t==="shapePolygon")h+=`<label>边数<input type="range" min="3" max="24" value="${S.shapeOpts.sides}" data-ncb="sides"><span>${S.shapeOpts.sides}</span></label>`;
+  if(t==="shapeCustom")h+=`<label>形状<select id="customKind">${[["star","星形"],["heart","心形"],["arrow","箭头"],["diamond","菱形"]].map(o=>`<option value="${o[0]}" ${o[0]===S.shapeOpts.custom?"selected":""}>${o[1]}</option>`).join("")}</select></label>`;
+  h+=hint("拖拽绘制（Shift 约束正方形/正圆）")}
+ if(t==="rotateView")h+=hint(`当前视图角度 ${Math.round(S.viewAngle)}°，拖拽旋转视图（不改变图像）`)+`<button id="viewReset">复位视图</button>`;
+ if(t==="textV")h+=hint("点击画布放置直排文字");
+ if(t==="textMaskH"||t==="textMaskV")h+=hint("点击画布，文字生成选区（之后可填充/删除/反选）");
+ if(t==="singleRow"||t==="singleCol")h+=hint(t==="singleRow"?"拖拽建立 1 像素高单行选区":"拖拽建立 1 像素宽单列选区");
+ return h}
+function bindNewOptions(b){const bind=(id,fn)=>{const e=$(id);if(e)e.onclick=fn};
+ bind("perspCancel",()=>{perspQuad=null;buildOptions();render()});
+ bind("sliceExport",exportSlices);bind("sliceClear",()=>{S.slices=[];buildOptions();render();toast("已清除切片")});
+ bind("frameFill",()=>pickImageFile(fillFrame));
+ bind("samplerClear",()=>{S.samplers=[];buildOptions();render()});
+ bind("patternDefine",definePattern);
+ bind("histSrcInit",()=>setHistorySource(0));bind("histSrcNow",()=>setHistorySource(-1));
+ bind("pathStroke",()=>pathOp("stroke"));bind("pathFill",()=>pathOp("fill"));
+ bind("pathSel",()=>pathOp("sel"));bind("pathDel",()=>{if(S.activePath>=0){S.paths.splice(S.activePath,1);S.activePath=-1;snapshot("删除路径");buildOptions();render()}});
+ bind("viewReset",()=>{S.viewAngle=0;applyViewTransform();buildOptions();render()});
+ b.querySelectorAll("[data-note]").forEach(btn=>btn.onclick=()=>editNote(+btn.dataset.note));
+ const pk=$("patternKind");if(pk)pk.onchange=()=>S.patternKind=pk.value;
+ const sm=$("spongeMode");if(sm)sm.onchange=()=>S.spongeMode=sm.value;
+ const sf=$("shapeFill2");if(sf)sf.onchange=()=>S.shapeOpts.fill=sf.checked;
+ const ck=$("customKind");if(ck)ck.onchange=()=>S.shapeOpts.custom=ck.value;
+ b.querySelectorAll("[data-ncb]").forEach(r=>r.oninput=()=>{const v=+r.value;
+  r.nextElementSibling.textContent=v+(r.dataset.ncb==="radius"?"px":"");
+  if(r.dataset.ncb==="radius")S.shapeOpts.radius=v;if(r.dataset.ncb==="sides")S.shapeOpts.sides=v})}
+function pickImageFile(cb){const inp=document.createElement("input");inp.type="file";inp.accept="image/*";
+ inp.onchange=()=>{if(inp.files[0])cb(inp.files[0])};inp.click()}
+function applyViewTransform(){view.style.transform=S.viewAngle?`rotate(${S.viewAngle}deg)`:"";
+ view.style.transformOrigin="center center"}
+/* ===== 覆盖层绘制 ===== */
+function renderOverlays(ctx){const z=S.zoom;ctx.save();
+ S.slices.forEach((s,i)=>{ctx.strokeStyle="#31a8ff";ctx.lineWidth=1;
+  ctx.strokeRect(s.x*z,s.y*z,s.w*z,s.h*z);ctx.fillStyle="#31a8ff";
+  ctx.font="11px sans-serif";ctx.fillText("切片"+(i+1),s.x*z+3,s.y*z+13)});
+ if(S.frameRect){const f=S.frameRect;ctx.strokeStyle="#ffb400";ctx.lineWidth=2;
+  ctx.strokeRect(f.x*z,f.y*z,f.w*z,f.h*z);ctx.beginPath();
+  ctx.moveTo(f.x*z,f.y*z);ctx.lineTo((f.x+f.w)*z,(f.y+f.h)*z);
+  ctx.moveTo((f.x+f.w)*z,f.y*z);ctx.lineTo(f.x*z,(f.y+f.h)*z);ctx.stroke()}
+ S.samplers.forEach((s,i)=>{ctx.strokeStyle="#fff";ctx.fillStyle=s.hex;
+  ctx.beginPath();ctx.arc(s.x*z,s.y*z,7,0,7);ctx.fill();ctx.stroke();
+  ctx.fillStyle="#fff";ctx.font="11px sans-serif";ctx.fillText(i+1,s.x*z+9,s.y*z+4)});
+ S.notes.forEach((n,i)=>{ctx.fillStyle="#ffd94d";ctx.strokeStyle="#8a6d00";
+  ctx.fillRect(n.x*z-8,n.y*z-8,16,16);ctx.strokeRect(n.x*z-8,n.y*z-8,16,16);
+  ctx.fillStyle="#333";ctx.font="bold 11px sans-serif";ctx.fillText(i+1,n.x*z-3,n.y*z+4)});
+ if(rulerLine){ctx.strokeStyle="#ff5252";ctx.lineWidth=1.5;ctx.beginPath();
+  ctx.moveTo(rulerLine.a.x*z,rulerLine.a.y*z);ctx.lineTo(rulerLine.b.x*z,rulerLine.b.y*z);ctx.stroke()}
+ if(perspQuad&&perspQuad.length){ctx.strokeStyle="#31a8ff";ctx.fillStyle="#fff";ctx.beginPath();
+  perspQuad.forEach((p,i)=>i?ctx.lineTo(p.x*z,p.y*z):ctx.moveTo(p.x*z,p.y*z));ctx.stroke();
+  perspQuad.forEach(p=>ctx.fillRect(p.x*z-4,p.y*z-4,8,8))}
+ if(patchState){const r=patchState.rect;ctx.strokeStyle="#31a8ff";ctx.setLineDash([6,4]);
+  ctx.strokeRect(r.x*z,r.y*z,r.w*z,r.h*z);ctx.setLineDash([])}
+ const drawPath=(pts,closed,active)=>{if(pts.length<1)return;
+  const poly=pathPolygon(pts,closed,20);
+  ctx.strokeStyle=active?"#31a8ff":"#999";ctx.lineWidth=1.5;ctx.beginPath();
+  poly.forEach((p,i)=>i?ctx.lineTo(p.x*z,p.y*z):ctx.moveTo(p.x*z,p.y*z));
+  if(closed)ctx.closePath();ctx.stroke();
+  pts.forEach(p=>{ctx.fillStyle="#fff";ctx.strokeStyle="#31a8ff";
+   ctx.fillRect(p.x*z-3.5,p.y*z-3.5,7,7);ctx.strokeRect(p.x*z-3.5,p.y*z-3.5,7,7);
+   [[p.h1x,p.h1y],[p.h2x,p.h2y]].forEach(h=>{if(h[0]===undefined)return;
+    if(Math.hypot(h[0]-p.x,h[1]-p.y)<1)return;
+    ctx.strokeStyle="#aaa";ctx.beginPath();ctx.moveTo(p.x*z,p.y*z);ctx.lineTo(h[0]*z,h[1]*z);ctx.stroke();
+    ctx.fillStyle="#31a8ff";ctx.beginPath();ctx.arc(h[0]*z,h[1]*z,3.5,0,7);ctx.fill()})})};
+ S.paths.forEach((path,i)=>drawPath(path.points,path.closed,i===S.activePath));
+ if(penDraft)drawPath(penDraft.points,false,true);
+ if(S.showGrid){ctx.strokeStyle="rgba(120,180,255,.25)";ctx.lineWidth=1;ctx.beginPath();
+  for(let gx=0;gx<=S.docW;gx+=50){ctx.moveTo(gx*z,0);ctx.lineTo(gx*z,S.docH*z)}
+  for(let gy=0;gy<=S.docH;gy+=50){ctx.moveTo(0,gy*z);ctx.lineTo(S.docW*z,gy*z)}ctx.stroke()}
+ ctx.strokeStyle="#31a8ff";ctx.lineWidth=1;ctx.beginPath();
+ (S.guides.v||[]).forEach(gx=>{ctx.moveTo(gx*z,0);ctx.lineTo(gx*z,S.docH*z)});
+ (S.guides.h||[]).forEach(gy=>{ctx.moveTo(0,gy*z);ctx.lineTo(S.docW*z,gy*z)});ctx.stroke();
+ S.artboards.forEach((ab,i)=>{ctx.strokeStyle="#ffb400";ctx.lineWidth=2;
+  ctx.strokeRect(ab.x*z,ab.y*z,ab.w*z,ab.h*z);ctx.fillStyle="#ffb400";
+  ctx.font="12px sans-serif";ctx.fillText("画板"+(i+1)+" "+ab.name,ab.x*z+4,ab.y*z+16)});
+ if(S.showRulers){ctx.fillStyle="rgba(40,40,40,.9)";ctx.fillRect(0,0,S.docW*z,18);ctx.fillRect(0,0,18,S.docH*z);
+  ctx.fillStyle="#ccc";ctx.font="9px sans-serif";
+  for(let gx=0;gx<=S.docW;gx+=50){ctx.fillRect(gx*z,12,1,6);ctx.fillText(gx,gx*z+2,10)}
+  for(let gy=0;gy<=S.docH;gy+=50){ctx.fillRect(12,gy*z,6,1);ctx.fillText(gy,1,gy*z+10)}}
+ ctx.restore()}
+/* ===== 切片 / 画框 / 注释 / 图案 / 历史源 ===== */
+function exportSlices(){if(!S.slices.length){toast("先用切片工具拖拽画切片");return}
+ const comp=compositeCanvas();
+ S.slices.forEach((s,i)=>{const c=mkCanvas(Math.max(1,Math.round(s.w)),Math.max(1,Math.round(s.h)));
+  c.getContext("2d").drawImage(comp,s.x,s.y,s.w,s.h,0,0,c.width,c.height);
+  c.toBlob(b=>downloadBlob(b,S.docName+"-切片"+(i+1)+".png"))});
+ toast("已导出 "+S.slices.length+" 个切片")}
+function fillFrame(file){const f=S.frameRect;if(!f)return;
+ const img=new Image();img.onload=()=>{const l=newLayer("画框图片"),x=l.canvas.getContext("2d");
+  const sc=Math.max(f.w/img.width,f.h/img.height),w=img.width*sc,h=img.height*sc;
+  x.save();x.beginPath();x.rect(f.x,f.y,f.w,f.h);x.clip();
+  x.drawImage(img,f.x+(f.w-w)/2,f.y+(f.h-h)/2,w,h);x.restore();
+  const i=S.layers.findIndex(v=>v.id===S.active);S.layers.splice(i+1,0,l);S.active=l.id;
+  S.frameRect=null;snapshot("画框填入图片");renderLayers();buildOptions();render()};
+ img.src=URL.createObjectURL(file)}
+function editNote(i){const n=S.notes[i];if(!n)return;
+ const v=prompt("注释内容（清空则删除）",n.text);
+ if(v===null)return;
+ if(!v.trim())S.notes.splice(i,1);else n.text=v;
+ snapshot("编辑注释");buildOptions();render()}
+function patternCanvas(){if(S.patternKind==="custom"&&S.customPattern)return S.customPattern;
+ const c=mkCanvas(32,32),x=c.getContext("2d");
+ x.fillStyle=S.bg;x.fillRect(0,0,32,32);x.fillStyle=S.fg;
+ if(S.patternKind==="dots"){x.beginPath();x.arc(8,8,6,0,7);x.arc(24,24,6,0,7);x.fill()}
+ else if(S.patternKind==="stripes"){for(let i=-32;i<64;i+=16){x.save();x.translate(i,0);x.rotate(Math.PI/4);x.fillRect(0,-32,8,96);x.restore()}}
+ else{x.fillRect(0,0,16,16);x.fillRect(16,16,16,16)}
+ return c}
+function definePattern(){if(!S.sel){toast("先建立选区再定义图案");return}
+ const s=S.sel,x=Math.max(0,Math.round(s.x)),y=Math.max(0,Math.round(s.y));
+ const w=Math.max(1,Math.round(Math.abs(s.w))),h=Math.max(1,Math.round(Math.abs(s.h)));
+ const c=mkCanvas(w,h);c.getContext("2d").drawImage(compositeCanvas(),x,y,w,h,0,0,w,h);
+ S.customPattern=c;S.patternKind="custom";buildOptions();toast("已用选区定义图案（"+w+"×"+h+"）")}
+function setHistorySource(idx){const snap=idx<0?null:S.history[idx];
+ if(!snap){S.historySrcCanvas=compositeCanvas();toast("历史源已设为当前状态");return}
+ const c=mkCanvas(snap.w,snap.h),x=c.getContext("2d");let pending=snap.layers.length;
+ snap.layers.forEach(o=>{const img=new Image();
+  img.onload=()=>{x.globalAlpha=o.opacity;x.drawImage(img,o.x,o.y);
+   if(--pending===0){S.historySrcCanvas=c;toast("历史源已设为："+snap.label)}};img.src=o.url});
+ if(!pending){S.historySrcCanvas=c;toast("历史源已设为："+snap.label)}}
+/* ===== 笔刷类新工具 ===== */
+function brushStrokeStart(p){strokeMask=null;mixerColor=null;
+ if(S.tool==="spotHeal")strokeMask=new Uint8Array(S.docW*S.docH);
+ if(S.tool==="quickSel"&&!S.selMask){S.selMask=new Uint8Array(S.docW*S.docH);S.selAlpha=null}
+ if((S.tool==="historyBrush"||S.tool==="artHistory")&&!S.historySrcCanvas)
+  setHistorySource(0)}
+function brushStrokeEnd(d){if(d.type==="spotHeal"&&strokeMask){
+  const l=activeLayer(),x=l.canvas.getContext("2d");
+  const img=x.getImageData(0,0,S.docW,S.docH);
+  inpaintMask(img.data,S.docW,S.docH,strokeMask,80);
+  x.putImageData(img,0,0);strokeMask=null;render()}
+ if(d.type==="quickSel"&&S.selMask){let minX=S.docW,minY=S.docH,maxX=0,maxY=0,count=0;
+  for(let yy=0;yy<S.docH;yy++)for(let xx=0;xx<S.docW;xx++)
+   if(S.selMask[yy*S.docW+xx]){count++;minX=Math.min(minX,xx);maxX=Math.max(maxX,xx);minY=Math.min(minY,yy);maxY=Math.max(maxY,yy)}
+  if(count)S.sel={type:"rect",x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1};
+  toast("快速选择选中 "+count+" 像素");render()}}
+function pixelBrush(l,p,last,fn){const x=l.canvas.getContext("2d");
+ const img=x.getImageData(0,0,S.docW,S.docH),d=img.data,r=S.brushSize/2;
+ const comp=S.selMask?null:null;
+ strokeTo(x,last,p,(cx,cy)=>{const lx=cx-l.x,ly=cy-l.y;
+  const x0=Math.max(0,Math.floor(lx-r)),x1=Math.min(S.docW-1,Math.ceil(lx+r));
+  const y0=Math.max(0,Math.floor(ly-r)),y1=Math.min(S.docH-1,Math.ceil(ly+r));
+  for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){
+   const dist=Math.hypot(xx-lx,yy-ly);if(dist>r)continue;
+   const fall=Math.max(0,1-dist/r),a=S.brushOpacity/100*Math.min(1,fall*2);
+   if(S.selMask&&!S.selMask[Math.round(yy+l.y)*S.docW+Math.round(xx+l.x)])continue;
+   fn(d,(yy*S.docW+xx)*4,a,xx+l.x,yy+l.y)}});
+ x.putImageData(img,0,0);render()}
+function paintNewAt(p,last,l){const t=S.tool,a=S.brushOpacity/100;
+ if(S.editMask&&l.mask&&["brush","eraser","pencil"].includes(t)){
+  const x=l.mask.getContext("2d");
+  const color=t==="eraser"?"#000000":S.fg;
+  strokeTo(x,last,p,(cx,cy)=>stamp(x,cx,cy,color,a,false));
+  render();return true}
+ if(l.isGroup){toast("当前选中的是图层组，请先选择组内图层");return true}
+ if(l.locked){toast("图层已锁定，先在图层菜单解锁");return true}
+ if(l.smart&&["brush","eraser","pencil"].includes(t)){
+  if(!confirm("智能对象不能直接绘画，是否栅格化后继续？"))return true;
+  rasterizeSmart(l)}
+ if(t==="pencil"){const x=layerCtx(l);x.fillStyle=S.fg;x.globalAlpha=a;
+  strokeTo(x,last,p,(cx,cy)=>{x.beginPath();x.arc(cx,cy,S.brushSize/2,0,7);x.fill()});
+  x.restore();render();return true}
+ if(t==="spotHeal"){strokeTo(null,last,p,(cx,cy)=>{const r=S.brushSize/2;
+   for(let yy=Math.max(0,Math.floor(cy-r));yy<=Math.min(S.docH-1,Math.ceil(cy+r));yy++)
+    for(let xx=Math.max(0,Math.floor(cx-r));xx<=Math.min(S.docW-1,Math.ceil(cx+r));xx++)
+     if(Math.hypot(xx-cx,yy-cy)<=r)strokeMask[yy*S.docW+xx]=1});
+  const x=layerCtx(l);strokeTo(x,last,p,(cx,cy)=>stamp(x,cx,cy,"#888888",.5,false));
+  x.restore();render();return true}
+ if(t==="healBrush"){if(!S.healSrc){toast("先 Alt+点击取样");return true}
+  const dx=p.x-drag.start.x,dy=p.y-drag.start.y,x=layerCtx(l);
+  strokeTo(x,last,p,(cx,cy)=>{x.save();x.beginPath();x.arc(cx,cy,S.brushSize/2,0,7);x.clip();
+   x.globalAlpha=a*.85;x.globalCompositeOperation="source-over";
+   x.drawImage(drag.cloneCanvas,S.healSrc.x+(cx-p.x)+dx-S.brushSize/2,S.healSrc.y+(cy-p.y)+dy-S.brushSize/2,
+    S.brushSize,S.brushSize,cx-S.brushSize/2,cy-S.brushSize/2,S.brushSize,S.brushSize);x.restore()});
+  x.restore();render();return true}
+ if(t==="colorReplace"){const fg=hexRgb(S.fg);
+  pixelBrush(l,p,last,(d,o,al)=>colorReplacePixel(d,o,fg,al));return true}
+ if(t==="sponge"){const amt=(S.spongeMode==="saturate"?.25:-.25);
+  pixelBrush(l,p,last,(d,o,al)=>spongePixel(d,o,amt*al*2));return true}
+ if(t==="bgEraser"){const comp=compositeCanvas(),cd=comp.getContext("2d")
+   .getImageData(Math.max(0,Math.min(S.docW-1,Math.round(p.x))),Math.max(0,Math.min(S.docH-1,Math.round(p.y))),1,1).data;
+  pixelBrush(l,p,last,(d,o,al)=>{if(similarColor(d,o,cd[0],cd[1],cd[2],S.tolerance))d[o+3]*=(1-al)});
+  return true}
+ if(t==="mixerBrush"){const comp=compositeCanvas(),cc=comp.getContext("2d"),x=layerCtx(l);
+  strokeTo(x,last,p,(cx,cy)=>{const px=Math.max(0,Math.min(S.docW-1,Math.round(cx))),
+    py=Math.max(0,Math.min(S.docH-1,Math.round(cy)));
+   const d=cc.getImageData(px,py,1,1).data,fg=hexRgb(S.fg);
+   if(!mixerColor)mixerColor=fg.slice();
+   mixerColor=mixerColor.map((v,i)=>v*.7+((d[i]+fg[i])/2)*.3);
+   stamp(x,cx,cy,rgbHex(mixerColor[0],mixerColor[1],mixerColor[2]),a*.8,false)});
+  x.restore();render();return true}
+ if(t==="patternStamp"){const pat=patternCanvas(),x=layerCtx(l);
+  strokeTo(x,last,p,(cx,cy)=>{x.save();x.beginPath();x.arc(cx,cy,S.brushSize/2,0,7);x.clip();
+   x.globalAlpha=a;x.fillStyle=x.createPattern(pat,"repeat");
+   x.fillRect(cx-S.brushSize/2,cy-S.brushSize/2,S.brushSize,S.brushSize);x.restore()});
+  x.restore();render();return true}
+ if(t==="historyBrush"||t==="artHistory"){if(!S.historySrcCanvas)return true;
+  const x=layerCtx(l);
+  strokeTo(x,last,p,(cx,cy)=>{const jx=t==="artHistory"?(Math.random()-.5)*S.brushSize*.5:0;
+   const jy=t==="artHistory"?(Math.random()-.5)*S.brushSize*.5:0;
+   x.save();x.beginPath();x.arc(cx,cy,S.brushSize/2,0,7);x.clip();
+   x.globalAlpha=t==="artHistory"?a*.7:a;
+   x.drawImage(S.historySrcCanvas,cx+jx-S.brushSize/2,cy+jy-S.brushSize/2,S.brushSize,S.brushSize,
+    cx-S.brushSize/2,cy-S.brushSize/2,S.brushSize,S.brushSize);x.restore()});
+  x.restore();render();return true}
+ if(t==="blurBrush"||t==="sharpenBrush"){const x=l.canvas.getContext("2d"),r=S.brushSize/2;
+  strokeTo(x,last,p,(cx,cy)=>{const lx=cx-l.x,ly=cy-l.y;
+   const x0=Math.max(0,Math.floor(lx-r)),y0=Math.max(0,Math.floor(ly-r));
+   const w=Math.min(S.docW-x0,Math.ceil(r*2)),h=Math.min(S.docH-y0,Math.ceil(r*2));
+   if(w<2||h<2)return;
+   x.save();x.beginPath();x.arc(lx,ly,r,0,7);x.clip();x.globalAlpha=a;
+   if(t==="blurBrush"){const tmp=mkCanvas(Math.max(1,w>>2),Math.max(1,h>>2));
+    tmp.getContext("2d").drawImage(l.canvas,x0,y0,w,h,0,0,tmp.width,tmp.height);
+    x.imageSmoothingEnabled=true;x.drawImage(tmp,0,0,tmp.width,tmp.height,x0,y0,w,h)}
+   else{const img=x.getImageData(x0,y0,w,h);
+    img.data.set(convolve(img.data,w,h,[0,-1,0,-1,5,-1,0,-1,0],1,0));
+    const tmp=mkCanvas(w,h);tmp.getContext("2d").putImageData(img,0,0);
+    x.drawImage(tmp,x0,y0)}
+   x.restore()});
+  render();return true}
+ if(t==="quickSel"){const comp=compositeCanvas(),cd=comp.getContext("2d")
+   .getImageData(0,0,S.docW,S.docH).data;
+  strokeTo(null,last,p,(cx,cy)=>{const sx=Math.max(0,Math.min(S.docW-1,Math.round(cx))),
+    sy=Math.max(0,Math.min(S.docH-1,Math.round(cy)));
+   const mask=floodMask(cd,S.docW,S.docH,sx,sy,Math.max(S.tolerance,48));
+   const r=S.brushSize;
+   for(let yy=Math.max(0,sy-r);yy<=Math.min(S.docH-1,sy+r);yy++)
+    for(let xx=Math.max(0,sx-r);xx<=Math.min(S.docW-1,sx+r);xx++)
+     if(mask[yy*S.docW+xx]&&Math.hypot(xx-cx,yy-cy)<=r)S.selMask[yy*S.docW+xx]=1});
+  render();return true}
+ return false}
+/* ===== 点击/拖拽类新工具 ===== */
+function compositePixel(p){const comp=compositeCanvas();
+ return comp.getContext("2d").getImageData(Math.max(0,Math.min(S.docW-1,Math.round(p.x))),
+  Math.max(0,Math.min(S.docH-1,Math.round(p.y))),1,1).data}
+function objectSelect(p){const comp=compositeCanvas(),d=comp.getContext("2d")
+  .getImageData(0,0,S.docW,S.docH).data;
+ const sx=Math.max(0,Math.min(S.docW-1,Math.round(p.x))),sy=Math.max(0,Math.min(S.docH-1,Math.round(p.y)));
+ const mask=floodMask(d,S.docW,S.docH,sx,sy,Math.max(S.tolerance,40));
+ let minX=S.docW,minY=S.docH,maxX=0,maxY=0,count=0;
+ for(let yy=0;yy<S.docH;yy++)for(let xx=0;xx<S.docW;xx++)
+  if(mask[yy*S.docW+xx]){count++;minX=Math.min(minX,xx);maxX=Math.max(maxX,xx);minY=Math.min(minY,yy);maxY=Math.max(maxY,yy)}
+ if(!count){toast("未选中对象");return}
+ S.selMask=mask;S.selAlpha=null;S.sel={type:"rect",x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1};
+ toast("对象选择选中 "+count+" 像素");render()}
+function magicErase(p){const l=activeLayer();if(!l||l.isGroup)return;
+ const x=l.canvas.getContext("2d"),img=x.getImageData(0,0,S.docW,S.docH),d=img.data;
+ const sx=Math.round(p.x-l.x),sy=Math.round(p.y-l.y);
+ if(sx<0||sy<0||sx>=S.docW||sy>=S.docH)return;
+ const mask=floodMask(d,S.docW,S.docH,sx,sy,S.tolerance);let n=0;
+ for(let i=0;i<mask.length;i++)if(mask[i]){d[i*4+3]=0;n++}
+ x.putImageData(img,0,0);snapshot("魔术橡皮擦");render();renderLayers();
+ toast("魔术橡皮擦擦除 "+n+" 像素")}
+function applyPerspCrop(){const quad=perspQuad;perspQuad=null;
+ const w=Math.max(2,Math.round(Math.hypot(quad[1].x-quad[0].x,quad[1].y-quad[0].y)));
+ const h=Math.max(2,Math.round(Math.hypot(quad[3].x-quad[0].x,quad[3].y-quad[0].y)));
+ S.layers.forEach(l=>{if(l.isGroup)return;
+  const src=l.canvas.getContext("2d").getImageData(0,0,S.docW,S.docH);
+  const c=mkCanvas(w,h),x=c.getContext("2d"),out=x.createImageData(w,h);
+  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){
+   const sp=perspectiveMap(quad,xx/w,yy/h);
+   const sx=Math.round(sp.x-l.x),sy=Math.round(sp.y-l.y),o=(yy*w+xx)*4;
+   if(sx<0||sy<0||sx>=S.docW||sy>=S.docH)continue;
+   const so=(sy*S.docW+sx)*4;
+   out.data[o]=src.data[so];out.data[o+1]=src.data[so+1];
+   out.data[o+2]=src.data[so+2];out.data[o+3]=src.data[so+3]}
+  x.putImageData(out,0,0);l.canvas=c;l.x=0;l.y=0;if(l.smart)l.smart=null});
+ S.docW=w;S.docH=h;deselect();snapshot("透视裁剪");fitZoom();renderLayers();buildOptions()}
+function textPlace(p,vertical,maskMode){const l=activeLayer();if(!l||l.isGroup)return;
+ const content=S.textOpts.content||"文字";
+ if(maskMode){const c=mkCanvas(S.docW,S.docH),x=c.getContext("2d");
+  x.font=`bold ${S.textOpts.size}px "${S.textOpts.font}"`;x.textBaseline="top";x.fillStyle="#fff";
+  if(vertical)[...content].forEach((ch,i)=>x.fillText(ch,p.x,p.y+i*S.textOpts.size*1.15));
+  else x.fillText(content,p.x,p.y);
+  const d=x.getImageData(0,0,S.docW,S.docH).data;
+  S.selAlpha=new Uint8Array(S.docW*S.docH);S.selMask=new Uint8Array(S.docW*S.docH);
+  let minX=S.docW,minY=S.docH,maxX=0,maxY=0,count=0;
+  for(let yy=0;yy<S.docH;yy++)for(let xx=0;xx<S.docW;xx++){
+   const a=d[(yy*S.docW+xx)*4+3];S.selAlpha[yy*S.docW+xx]=a;
+   S.selMask[yy*S.docW+xx]=a>127?1:0;
+   if(a>127){count++;minX=Math.min(minX,xx);maxX=Math.max(maxX,xx);minY=Math.min(minY,yy);maxY=Math.max(maxY,yy)}}
+  S.sel={type:"rect",x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1};
+  toast("文字蒙版选区 "+count+" 像素，可填充/删除/反选");render();return}
+ const x=layerCtx(l);x.font=`bold ${S.textOpts.size}px "${S.textOpts.font}"`;x.textBaseline="top";
+ const draw=(ch,cx,cy)=>{if(S.textOpts.stroke>0){x.lineWidth=S.textOpts.stroke;
+   x.strokeStyle=S.textOpts.strokeColor;x.lineJoin="round";x.strokeText(ch,cx,cy)}
+  x.fillStyle=S.fg;x.fillText(ch,cx,cy)};
+ if(vertical)[...content].forEach((ch,i)=>draw(ch,p.x,p.y+i*S.textOpts.size*1.15));
+ else draw(content,p.x,p.y);
+ x.restore();snapshot(vertical?"直排文字":"横排文字");render();renderLayers()}
+function shapePathPoints(t,r,start,p){const cx=r.x+r.w/2,cy=r.y+r.h/2;
+ if(t==="shapePolygon")return regularPolygon(cx,cy,Math.max(Math.abs(r.w),Math.abs(r.h))/2,S.shapeOpts.sides);
+ if(t==="shapeCustom"){if(S.shapeOpts.custom==="star")
+   return starPolygon(cx,cy,Math.max(Math.abs(r.w),Math.abs(r.h))/2,5);
+  if(S.shapeOpts.custom==="diamond")return[{x:cx,y:r.y},{x:r.x+r.w,y:cy},{x:cx,y:r.y+r.h},{x:r.x,y:cy}];
+  if(S.shapeOpts.custom==="arrow"){const w=r.w,h=r.h;
+   return[{x:r.x,y:cy-h*.18},{x:r.x+w*.62,y:cy-h*.18},{x:r.x+w*.62,y:r.y},
+    {x:r.x+w,y:cy},{x:r.x+w*.62,y:r.y+h},{x:r.x+w*.62,y:cy+h*.18},{x:r.x,y:cy+h*.18}]}
+  return null}
+ return null}
+function drawShape(t,r,start,p){const l=activeLayer();if(!l||l.isGroup)return;
+ const x=layerCtx(l);x.fillStyle=S.fg;x.strokeStyle=S.fg;x.lineWidth=S.shapeOpts.lineWidth;
+ x.beginPath();
+ if(t==="shapeEllipse")x.ellipse(r.x+r.w/2,r.y+r.h/2,Math.abs(r.w/2),Math.abs(r.h/2),0,0,7);
+ else if(t==="shapeLine"){x.moveTo(start.x,start.y);x.lineTo(p.x,p.y)}
+ else if(t==="shapeRound"){const rad=Math.min(S.shapeOpts.radius,Math.abs(r.w)/2,Math.abs(r.h)/2);
+  if(x.roundRect)x.roundRect(r.x,r.y,r.w,r.h,rad);else x.rect(r.x,r.y,r.w,r.h)}
+ else if(t==="shapeCustom"&&S.shapeOpts.custom==="heart"){
+  const cx=r.x+r.w/2,top=r.y,h=r.h,w=r.w;
+  x.moveTo(cx,top+h*.32);
+  x.bezierCurveTo(cx-w*.55,top-h*.08,cx-w*.5,top+h*.45,cx,top+h);
+  x.bezierCurveTo(cx+w*.5,top+h*.45,cx+w*.55,top-h*.08,cx,top+h*.32)}
+ else{const pts=shapePathPoints(t,r,start,p);
+  if(pts)pts.forEach((pt,i)=>i?x.lineTo(pt.x,pt.y):x.moveTo(pt.x,pt.y)),x.closePath();
+  else x.rect(r.x,r.y,r.w,r.h)}
+ if(S.shapeOpts.fill&&t!=="shapeLine")x.fill();else x.stroke();
+ x.restore();snapshot(toolName(t));render();renderLayers()}
+/* ===== 钢笔/路径 ===== */
+function finishPenDraft(save){if(!penDraft)return;
+ const pts=penDraft.points;penDraft=null;
+ if(save&&pts.length>=2){S.paths.push({points:pts,closed:save==="closed"});
+  S.activePath=S.paths.length-1;snapshot("创建路径");toast("路径已创建，可描边/填充/转选区")}
+ buildOptions();render()}
+function penDown(e,p){const t=S.tool;
+ if(t==="freePen"){penDraft={points:[{x:p.x,y:p.y}],free:true};
+  drag={type:"freePen"};return true}
+ if(t==="pen"||t==="curvPen"){
+  if(!penDraft){penDraft={points:[],curv:t==="curvPen"}}
+  const first=penDraft.points[0];
+  if(first&&penDraft.points.length>=3&&Math.hypot(p.x-first.x,p.y-first.y)<=Math.max(8,12/S.zoom)){
+   finishPenDraft("closed");return true}
+  const pt={x:p.x,y:p.y,h1x:p.x,h1y:p.y,h2x:p.x,h2y:p.y,smooth:t==="curvPen"};
+  penDraft.points.push(pt);
+  if(t==="curvPen")smoothPathPoints(penDraft.points);
+  drag={type:"penAnchor",pt};render();return true}
+ return false}
+function smoothPathPoints(pts){pts.forEach((pt,i)=>{
+ const prev=pts[i-1],next=pts[i+1];if(!prev||!next)return;
+ const dx=(next.x-prev.x)/6,dy=(next.y-prev.y)/6;
+ pt.h1x=pt.x-dx;pt.h1y=pt.y-dy;pt.h2x=pt.x+dx;pt.h2y=pt.y+dy;pt.smooth=true})}
+function nearestAnchor(p,maxDist){let best=null;
+ const consider=(pts,pathIdx)=>pts.forEach((pt,i)=>{
+  const d=Math.hypot(p.x-pt.x,p.y-pt.y);
+  if(d<=(maxDist||12/S.zoom)&&(!best||d<best.d))best={pathIdx,idx:i,pt,d,kind:"anchor"};
+  [["h1x","h1y","h1"],["h2x","h2y","h2"]].forEach(([hx,hy,kind])=>{
+   if(pt[hx]===undefined||Math.hypot(pt[hx]-pt.x,pt[hy]-pt.y)<2)return;
+   const dd=Math.hypot(p.x-pt[hx],p.y-pt[hy]);
+   if(dd<=(maxDist||12/S.zoom)&&(!best||dd<best.d))best={pathIdx,idx:i,pt,d:dd,kind}})});
+ S.paths.forEach((path,i)=>consider(path.points,i));
+ return best}
+function nearestSegment(p){let best=null;
+ S.paths.forEach((path,pi)=>{const poly=pathPolygon(path.points,path.closed,24);
+  const per=24;
+  for(let i=0;i<poly.length-1;i++){const a=poly[i],b=poly[i+1];
+   const dx=b.x-a.x,dy=b.y-a.y,len2=dx*dx+dy*dy||1;
+   let tt=((p.x-a.x)*dx+(p.y-a.y)*dy)/len2;tt=Math.max(0,Math.min(1,tt));
+   const qx=a.x+dx*tt,qy=a.y+dy*tt,d=Math.hypot(p.x-qx,p.y-qy);
+   if(!best||d<best.d)best={pathIdx:pi,seg:Math.floor(i/per),x:qx,y:qy,d}}});
+ return best}
+function pathOp(op){const path=S.paths[S.activePath]||(penDraft?{points:penDraft.points,closed:false}:null);
+ if(!path){toast("先用钢笔工具创建路径");return}
+ const poly=pathPolygon(path.points,true,24);
+ if(op==="sel"){S.feather=0;makePathSelection(poly,"路径转选区");return}
+ const l=activeLayer();if(!l||l.isGroup)return;const x=layerCtx(l);
+ x.beginPath();poly.forEach((pt,i)=>i?x.lineTo(pt.x,pt.y):x.moveTo(pt.x,pt.y));x.closePath();
+ if(op==="fill"){x.fillStyle=S.fg;x.fill();snapshot("填充路径")}
+ else{x.strokeStyle=S.fg;x.lineWidth=S.brushSize;x.lineJoin="round";x.stroke();snapshot("描边路径")}
+ x.restore();render();renderLayers()}
+function anchorToolDown(p){const t=S.tool;
+ if(t==="addAnchor"){const seg=nearestSegment(p);
+  if(!seg||seg.d>16/S.zoom){toast("点击路径线段添加锚点");return true}
+  const path=S.paths[seg.pathIdx];
+  path.points.splice(seg.seg+1,0,{x:seg.x,y:seg.y,h1x:seg.x,h1y:seg.y,h2x:seg.x,h2y:seg.y});
+  S.activePath=seg.pathIdx;snapshot("添加锚点");render();return true}
+ if(t==="delAnchor"){const hit=nearestAnchor(p);
+  if(!hit||hit.kind!=="anchor"){toast("点击锚点删除");return true}
+  const path=S.paths[hit.pathIdx];path.points.splice(hit.idx,1);
+  if(path.points.length<2)S.paths.splice(hit.pathIdx,1),S.activePath=-1;
+  snapshot("删除锚点");buildOptions();render();return true}
+ if(t==="convertPoint"){const hit=nearestAnchor(p);
+  if(!hit){toast("点击锚点转换角点/平滑点");return true}
+  const pt=hit.pt;
+  if(hit.kind==="anchor"){
+   if(pt.smooth){pt.h1x=pt.h2x=pt.x;pt.h1y=pt.h2y=pt.y;pt.smooth=false;toast("已转为角点")}
+   else{const path=S.paths[hit.pathIdx];smoothPathPoints(path.points);toast("已转为平滑点")}
+   snapshot("转换锚点");render();return true}
+  drag={type:"convertHandle",pt,kind:hit.kind};return true}
+ if(t==="pathSelect"){const seg=nearestSegment(p);
+  if(!seg||seg.d>20/S.zoom){toast("点击路径选中后拖动");return true}
+  S.activePath=seg.pathIdx;
+  drag={type:"pathMove",start:p,orig:S.paths[seg.pathIdx].points.map(pt=>({...pt}))};
+  buildOptions();render();return true}
+ if(t==="directSelect"){const hit=nearestAnchor(p);
+  if(!hit){toast("拖动锚点或方向线");return true}
+  S.activePath=hit.pathIdx;
+  drag={type:"directMove",pt:hit.pt,kind:hit.kind,start:p,
+   orig:{...hit.pt}};render();return true}
+ return false}
+function newToolDown(e,p){const t=S.tool,l=activeLayer();
+ if(t==="move"&&e.altKey&&S.sel&&p.x>=S.sel.x&&p.x<=S.sel.x+S.sel.w&&p.y>=S.sel.y&&p.y<=S.sel.y+S.sel.h){
+  drag={type:"selContentMove",start:p};toast("拖动移动选区内容");return true}
+ if(["rectSel","ellipseSel"].includes(t)&&S.sel&&p.x>S.sel.x+4&&p.x<S.sel.x+S.sel.w-4&&p.y>S.sel.y+4&&p.y<S.sel.y+S.sel.h-4){
+  drag={type:"selOutlineMove",start:p,orig:{...S.sel},
+   mask:S.selMask,alpha:S.selAlpha};return true}
+ if(t==="healBrush"&&e.altKey){S.healSrc={x:p.x,y:p.y};buildOptions();toast("修复画笔已取样");return true}
+ if(t==="objectSel"){objectSelect(p);return true}
+ if(t==="magicEraser"){magicErase(p);return true}
+ if(t==="colorSampler"){
+  if(e.altKey){const i=S.samplers.findIndex(s=>Math.hypot(s.x-p.x,s.y-p.y)<14/S.zoom);
+   if(i>=0)S.samplers.splice(i,1);buildOptions();render();return true}
+  if(S.samplers.length>=4){toast("最多 4 个取样点，Alt+点击删除");return true}
+  const d=compositePixel(p);
+  S.samplers.push({x:p.x,y:p.y,r:d[0],g:d[1],b:d[2],hex:rgbHex(d[0],d[1],d[2])});
+  buildOptions();render();toast("取样 "+rgbHex(d[0],d[1],d[2]));return true}
+ if(t==="note"){const i=S.notes.findIndex(n=>Math.hypot(n.x-p.x,n.y-p.y)<16/S.zoom);
+  if(i>=0){editNote(i);return true}
+  const v=prompt("注释内容","");if(v&&v.trim()){
+   S.notes.push({x:p.x,y:p.y,text:v});snapshot("添加注释");buildOptions();render()}
+  return true}
+ if(t==="perspCrop"){if(!perspQuad)perspQuad=[];
+  perspQuad.push({x:p.x,y:p.y});buildOptions();render();
+  if(perspQuad.length===4)applyPerspCrop();
+  else toast("透视裁剪角点 "+perspQuad.length+"/4");
+  return true}
+ if(["pen","freePen","curvPen"].includes(t))return penDown(e,p);
+ if(["addAnchor","delAnchor","convertPoint","pathSelect","directSelect"].includes(t))
+  return anchorToolDown(p);
+ if(t==="textV"){textPlace(p,true,false);return true}
+ if(t==="textMaskH"){textPlace(p,false,true);return true}
+ if(t==="textMaskV"){textPlace(p,true,true);return true}
+ if(t==="rotateView"){drag={type:"rotateView",startAngle:S.viewAngle,
+   cx:S.panX+S.docW*S.zoom/2,cy:S.panY+S.docH*S.zoom/2,
+   a0:Math.atan2(p.sy-(S.panY+S.docH*S.zoom/2),p.sx-(S.panX+S.docW*S.zoom/2))};
+  return true}
+ if(t==="ruler"){drag={type:"ruler",start:p,last:p,layer:l};rulerLine={a:p,b:p};return true}
+ if(t==="patch"&&patchState){const r=patchState.rect;
+  if(p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h){
+   drag={type:"patchMove",start:p};return true}
+  patchState=null;buildOptions()}
+ if(t==="contentMove"&&patchState&&patchState.content){
+  const r=patchState.rect;
+  if(p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h){
+   drag={type:"contentMoveDrag",start:p};return true}
+  patchState=null;buildOptions()}
+ return false}
+function newToolMove(e,p){if(!drag)return false;
+ if(drag.type==="penAnchor"){const pt=drag.pt;
+  pt.h2x=p.x;pt.h2y=p.y;pt.h1x=pt.x-(p.x-pt.x);pt.h1y=pt.y-(p.y-pt.y);
+  pt.smooth=true;render();return true}
+ if(drag.type==="freePen"&&penDraft){const last=penDraft.points[penDraft.points.length-1];
+  if(Math.hypot(p.x-last.x,p.y-last.y)>=6)penDraft.points.push({x:p.x,y:p.y});
+  render();return true}
+ if(drag.type==="rotateView"){const a=Math.atan2(p.sy-drag.cy,p.sx-drag.cx);
+  S.viewAngle=drag.startAngle+(a-drag.a0)*180/Math.PI;
+  applyViewTransform();buildOptions();render();return true}
+ if(drag.type==="pathMove"){const dx=p.x-drag.start.x,dy=p.y-drag.start.y;
+  S.paths[S.activePath].points=drag.orig.map(pt=>({...pt,x:pt.x+dx,y:pt.y+dy,
+   h1x:pt.h1x!==undefined?pt.h1x+dx:undefined,h1y:pt.h1y!==undefined?pt.h1y+dy:undefined,
+   h2x:pt.h2x!==undefined?pt.h2x+dx:undefined,h2y:pt.h2y!==undefined?pt.h2y+dy:undefined}));
+  render();return true}
+ if(drag.type==="directMove"||drag.type==="convertHandle"){
+  const pt=drag.pt;
+  if(drag.kind==="anchor"){const dx=p.x-drag.start.x,dy=p.y-drag.start.y,o=drag.orig;
+   pt.x=o.x+dx;pt.y=o.y+dy;
+   if(o.h1x!==undefined){pt.h1x=o.h1x+dx;pt.h1y=o.h1y+dy;pt.h2x=o.h2x+dx;pt.h2y=o.h2y+dy}}
+  else{pt[drag.kind+"x"]=p.x;pt[drag.kind+"y"]=p.y;pt.smooth=true}
+  render();return true}
+ if(drag.type==="selOutlineMove"){const dx=Math.round(p.x-drag.start.x),dy=Math.round(p.y-drag.start.y);
+  S.sel={...drag.orig,x:drag.orig.x+dx,y:drag.orig.y+dy};
+  if(drag.mask){const m=new Uint8Array(S.docW*S.docH),a=new Uint8Array(S.docW*S.docH);
+   for(let yy=0;yy<S.docH;yy++)for(let xx=0;xx<S.docW;xx++){
+    const nx=xx+dx,ny=yy+dy;if(nx<0||ny<0||nx>=S.docW||ny>=S.docH)continue;
+    m[ny*S.docW+nx]=drag.mask[yy*S.docW+xx];
+    if(drag.alpha)a[ny*S.docW+nx]=drag.alpha[yy*S.docW+xx]}
+   S.selMask=m;if(drag.alpha)S.selAlpha=a}
+  render();return true}
+ if(drag.type==="ruler"){rulerLine={a:drag.start,b:p};
+  S.rulerInfo=measureDist(drag.start,p);buildOptions();render();return true}
+ return false}
+function normRect(r){return{x:Math.min(r.x,r.x+r.w),y:Math.min(r.y,r.y+r.h),
+ w:Math.abs(r.w),h:Math.abs(r.h)}}
+function newToolUp(e){const p=docPos(e);
+ if(drag&&drag.type==="penAnchor"){drag=null;render();return true}
+ if(drag&&drag.type==="freePen"){drag=null;
+  if(penDraft){penDraft.points=simplifyPoints(penDraft.points,8)
+    .map(pt=>({x:pt.x,y:pt.y,h1x:pt.x,h1y:pt.y,h2x:pt.x,h2y:pt.y}));
+   smoothPathPoints(penDraft.points);finishPenDraft("open")}
+  return true}
+ if(drag&&["rotateView","pathMove","directMove","convertHandle"].includes(drag.type)){
+  const label={rotateView:"旋转视图",pathMove:"移动路径",directMove:"调整锚点",convertHandle:"转换点"}[drag.type];
+  drag=null;if(label!=="旋转视图")snapshot(label);buildOptions();render();return true}
+ if(drag&&drag.type==="ruler"){drag=null;buildOptions();render();return true}
+ if(drag&&drag.type==="selContentMove"){const dx=p.x-drag.start.x,dy=p.y-drag.start.y;
+  drag=null;moveSelectionContent(dx,dy);return true}
+ if(drag&&drag.type==="selOutlineMove"){drag=null;render();return true}
+ if(drag&&drag.type==="patchMove"){const dx=p.x-drag.start.x,dy=p.y-drag.start.y;
+  drag=null;applyPatch(dx,dy);return true}
+ if(drag&&drag.type==="contentMoveDrag"){const dx=p.x-drag.start.x,dy=p.y-drag.start.y;
+  drag=null;applyContentMove(dx,dy);return true}
+ if(!drag)return false;
+ const d=drag;
+ if(d.type==="slice"&&d.rect&&Math.abs(d.rect.w)>4&&Math.abs(d.rect.h)>4){
+  drag=null;S.slices.push(normRect(d.rect));snapshot("添加切片");
+  buildOptions();render();toast("已添加切片 "+S.slices.length);return true}
+ if(d.type==="frame"&&d.rect&&Math.abs(d.rect.w)>8&&Math.abs(d.rect.h)>8){
+  drag=null;S.frameRect=normRect(d.rect);buildOptions();render();
+  toast("画框已建立，点「选择图片填入画框」");return true}
+ if(d.type==="redEye"&&d.rect){drag=null;const l=activeLayer();
+  if(l&&!l.isGroup){const x=l.canvas.getContext("2d");
+   const img=x.getImageData(0,0,S.docW,S.docH);
+   const r=normRect(d.rect);r.x-=l.x;r.y-=l.y;
+   const n=redEyeFix(img.data,S.docW,S.docH,r);
+   x.putImageData(img,0,0);snapshot("去除红眼");render();renderLayers();
+   toast(n?"已修复红眼像素 "+n:"未检测到红眼像素（框住眼睛再试）")}
+  return true}
+ if((d.type==="patch"||d.type==="contentMove")&&d.rect&&Math.abs(d.rect.w)>4){
+  drag=null;patchState={rect:normRect(d.rect),content:d.type==="contentMove"};
+  buildOptions();render();
+  toast(d.type==="patch"?"在框内拖到完好区域完成修补":"在框内拖动移动物体");return true}
+ if(d.type&&d.type.startsWith("shape")&&d.rect){drag=null;
+  let r=normRect(d.rect);
+  if(e.shiftKey){const m=Math.max(r.w,r.h);r.w=m;r.h=m}
+  drawShape(d.type,r,d.start,p);return true}
+ return false}
+function applyPatch(dx,dy){const l=activeLayer(),r=patchState.rect;patchState=null;
+ if(!l||l.isGroup){buildOptions();return}
+ const comp=compositeCanvas(),x=l.canvas.getContext("2d");
+ const img=x.getImageData(0,0,S.docW,S.docH),cd=comp.getContext("2d")
+  .getImageData(0,0,S.docW,S.docH).data,d=img.data;
+ const feather=Math.min(12,r.w/6,r.h/6);
+ for(let yy=0;yy<r.h;yy++)for(let xx=0;xx<r.w;xx++){
+  const tx=Math.round(r.x+xx),ty=Math.round(r.y+yy);
+  const sx=Math.round(tx+dx),sy=Math.round(ty+dy);
+  if(tx<0||ty<0||tx>=S.docW||ty>=S.docH||sx<0||sy<0||sx>=S.docW||sy>=S.docH)continue;
+  const edge=Math.min(xx,yy,r.w-xx,r.h-yy);
+  const a=Math.max(0,Math.min(1,edge/Math.max(1,feather)));
+  const o=(ty*S.docW+tx)*4,so=(sy*S.docW+sx)*4;
+  for(let c=0;c<4;c++)d[o+c]=cd[so+c]*a+d[o+c]*(1-a)}
+ x.putImageData(img,0,0);snapshot("修补工具");buildOptions();render();renderLayers()}
+function applyContentMove(dx,dy){const l=activeLayer(),r=patchState.rect;patchState=null;
+ if(!l||l.isGroup){buildOptions();return}
+ const x=l.canvas.getContext("2d");
+ const piece=mkCanvas(Math.round(r.w),Math.round(r.h));
+ piece.getContext("2d").drawImage(l.canvas,r.x-l.x,r.y-l.y,r.w,r.h,0,0,r.w,r.h);
+ const img=x.getImageData(0,0,S.docW,S.docH),mask=new Uint8Array(S.docW*S.docH);
+ for(let yy=0;yy<r.h;yy++)for(let xx=0;xx<r.w;xx++){
+  const tx=Math.round(r.x+xx-l.x),ty=Math.round(r.y+yy-l.y);
+  if(tx>=0&&ty>=0&&tx<S.docW&&ty<S.docH)mask[ty*S.docW+tx]=1}
+ inpaintMask(img.data,S.docW,S.docH,mask,100);
+ x.putImageData(img,0,0);
+ x.drawImage(piece,r.x+dx-l.x,r.y+dy-l.y);
+ snapshot("内容感知移动");buildOptions();render();renderLayers()}
+/* ===== 图层组 / 排序 / 合并 / 智能对象 ===== */
+function groupOf(l){return l&&l.groupId?S.layers.find(x=>x.id===l.groupId&&x.isGroup):null}
+function groupChildren(gid){return S.layers.filter(l=>l.groupId===gid)}
+function drawLayerMasked(ctx,l){if(!l.mask){ctx.drawImage(l.canvas,l.x,l.y);return}
+ const tmp=mkCanvas(S.docW,S.docH),tx=tmp.getContext("2d");
+ tx.drawImage(l.canvas,l.x,l.y);
+ tx.globalCompositeOperation="destination-in";tx.drawImage(l.mask,0,0);
+ ctx.drawImage(tmp,0,0)}
+function compositeCanvas(){const c=mkCanvas(S.docW,S.docH),x=c.getContext("2d");
+ let i=0;
+ while(i<S.layers.length){const l=S.layers[i];
+  if(l.isGroup){i++;continue}
+  const g=groupOf(l);
+  if(g){const kids=[];let j=i;
+   while(j<S.layers.length&&S.layers[j].groupId===g.id){kids.push(S.layers[j]);j++}
+   if(g.visible){const tmp=mkCanvas(S.docW,S.docH),tx=tmp.getContext("2d");
+    kids.forEach(k=>{if(!k.visible)return;tx.globalAlpha=k.opacity;
+     tx.globalCompositeOperation=k.blend;drawLayerMasked(tx,k)});
+    x.globalAlpha=g.opacity;x.globalCompositeOperation=g.blend;x.drawImage(tmp,0,0)}
+   i=j;continue}
+  if(l.visible){x.globalAlpha=l.opacity;x.globalCompositeOperation=l.blend;
+   drawLayerMasked(x,l)}
+  i++}
+ x.globalAlpha=1;x.globalCompositeOperation="source-over";return c}
+function snapshot(label){const snap={label,w:S.docW,h:S.docH,active:S.active,
+ layers:S.layers.map(l=>({id:l.id,name:l.name,visible:l.visible,opacity:l.opacity,blend:l.blend,
+  x:l.x,y:l.y,isGroup:!!l.isGroup,groupId:l.groupId||null,expanded:l.expanded!==false,
+  url:l.isGroup?null:l.canvas.toDataURL(),
+  smart:l.smart?{url:l.smart.src.toDataURL(),scale:l.smart.scale,angle:l.smart.angle,
+   cx:l.smart.cx,cy:l.smart.cy}:null,
+  mask:l.mask?l.mask.toDataURL():null,linked:!!l.linked,clipped:!!l.clipped,
+  locked:!!l.locked,adjType:l.adjType||null,adjParams:l.adjParams||null,
+  fillColor:l.fillColor||null,styles:l.styles||null,
+  smartFilters:l.smartFilters||null}))};
+ if(S.actionRec&&label!=="开始录制动作")S.actionRec.push(label);
+ S.history=S.history.slice(0,S.histIdx+1);S.history.push(snap);
+ if(S.history.length>30)S.history.shift();S.histIdx=S.history.length-1;renderHistory()}
+function restoreSnap(snap){S.docW=snap.w;S.docH=snap.h;S.active=snap.active;
+ let pending=0;
+ S.layers=snap.layers.map(o=>{const l={id:o.id,name:o.name,visible:o.visible,opacity:o.opacity,
+   blend:o.blend,x:o.x,y:o.y,isGroup:!!o.isGroup,groupId:o.groupId||null,
+   expanded:o.expanded!==false,canvas:mkCanvas(snap.w,snap.h),smart:null,mask:null,
+   linked:!!o.linked,clipped:!!o.clipped,locked:!!o.locked,adjType:o.adjType||null,
+   adjParams:o.adjParams||null,fillColor:o.fillColor||null,styles:o.styles||null,
+   smartFilters:o.smartFilters||null};
+  if(o.url){pending++;const img=new Image();
+   img.onload=()=>{l.canvas.getContext("2d").drawImage(img,0,0);
+    if(--pending===0){render();renderLayers()}};img.src=o.url}
+  if(o.smart){pending++;const img=new Image();
+   img.onload=()=>{const src=mkCanvas(img.width,img.height);
+    src.getContext("2d").drawImage(img,0,0);
+    l.smart={src,scale:o.smart.scale,angle:o.smart.angle,cx:o.smart.cx,cy:o.smart.cy};
+    if(--pending===0){render();renderLayers()}};img.src=o.smart.url}
+  if(o.mask){pending++;const img=new Image();
+   img.onload=()=>{l.mask=mkCanvas(snap.w,snap.h);
+    l.mask.getContext("2d").drawImage(img,0,0);
+    if(--pending===0){render();renderLayers()}};img.src=o.mask}
+  return l});
+ if(!pending){render();renderLayers()}fitZoom(false);render()}
+function renderLayers(){const box=$("layers");box.innerHTML="";
+ $("layerCount").textContent="("+S.layers.length+")";
+ [...S.layers].reverse().forEach(l=>{
+  const g=groupOf(l);
+  if(g&&g.expanded===false)return;
+  const d=document.createElement("div");
+  d.className="layer"+(l.id===S.active?" on":"");
+  d.draggable=true;d.dataset.id=l.id;
+  if(l.groupId)d.style.marginLeft="18px";
+  d.innerHTML=`<span class="eye" title="显示/隐藏">${l.visible?"👁":"🚫"}</span>`;
+  if(l.isGroup){const f=document.createElement("span");
+   f.textContent=(l.expanded===false?"▶":"▼")+" 📁";f.style.cursor="pointer";
+   f.title="展开/折叠组";
+   f.onclick=e=>{e.stopPropagation();l.expanded=l.expanded===false;renderLayers()};
+   d.appendChild(f)}
+  else{const th=mkCanvas(88,64),tx=th.getContext("2d");
+   tx.drawImage(l.canvas,0,0,88,64);
+   th.title="图层内容（点击编辑图层）";
+   th.onclick=e=>{e.stopPropagation();S.active=l.id;S.editMask=false;renderLayers();render()};
+   if(S.active===l.id&&!S.editMask)th.style.outline="2px solid var(--acc)";
+   d.appendChild(th);
+   if(l.mask){const mh=mkCanvas(88,64),mx=mh.getContext("2d");
+    mx.drawImage(l.mask,0,0,88,64);mh.title="图层蒙版（点击编辑蒙版）";
+    mh.onclick=e=>{e.stopPropagation();S.active=l.id;S.editMask=true;
+     renderLayers();toast("当前编辑蒙版：画笔涂黑隐藏、涂白显示")};
+    if(S.active===l.id&&S.editMask)mh.style.outline="2px solid #ffb400";
+    d.appendChild(mh)}}
+  const nm=document.createElement("span");nm.className="nm";
+  nm.textContent=l.name+(l.smart?" ◈智能":"")+(l.isGroup?"（"+groupChildren(l.id).length+"）":"");
+  nm.title=l.smart?"智能对象：双击编辑内容":l.name;d.appendChild(nm);
+  d.onclick=e=>{if(e.target.classList.contains("eye")){
+    l.visible=!l.visible;snapshot((l.visible?"显示":"隐藏")+(l.isGroup?"图层组 ":"图层 ")+l.name)}
+   else S.active=l.id;renderLayers();render()};
+  d.ondblclick=()=>{if(l.smart){editSmartDialog(l);return}
+   const n=prompt(l.isGroup?"图层组名称":"图层名称",l.name);
+   if(n){l.name=n;snapshot("重命名");renderLayers()}};
+  d.ondragstart=e=>{e.dataTransfer.setData("text/plain",String(l.id));
+   e.dataTransfer.effectAllowed="move"};
+  d.ondragover=e=>{e.preventDefault();
+   const r=d.getBoundingClientRect(),after=e.clientY>r.top+r.height/2;
+   d.style.boxShadow=l.isGroup?"inset 0 0 0 2px var(--acc)":
+    (after?"inset 0 -2px 0 var(--acc)":"inset 0 2px 0 var(--acc)")};
+  d.ondragleave=()=>d.style.boxShadow="";
+  d.ondrop=e=>{e.preventDefault();d.style.boxShadow="";
+   const dragId=+e.dataTransfer.getData("text/plain");
+   const r=d.getBoundingClientRect(),after=e.clientY>r.top+r.height/2;
+   dropLayer(dragId,l.id,after)};
+  box.appendChild(d)});
+ box.ondragover=e=>e.preventDefault();
+ box.ondrop=e=>{if(e.target!==box)return;e.preventDefault();
+  const dragId=+e.dataTransfer.getData("text/plain");
+  const l=S.layers.find(x=>x.id===dragId);
+  if(l&&l.groupId){l.groupId=null;normalizeGroups();
+   snapshot("图层移出组");renderLayers();render();toast("已移出图层组")}};
+ const a=activeLayer();if(a){$("layerOpacity").value=Math.round(a.opacity*100);
+  $("layerOpacityVal").textContent=Math.round(a.opacity*100)+"%";$("layerBlend").value=a.blend}}
+function normalizeGroups(){/* 组内图层保持连续且位于组条目下方 */
+ const out=[],used=new Set();
+ for(const l of S.layers){if(used.has(l.id))continue;
+  if(l.isGroup){groupChildren(l.id).forEach(k=>{if(!used.has(k.id)){out.push(k);used.add(k.id)}});
+   out.push(l);used.add(l.id)}
+  else if(l.groupId&&groupOf(l)){continue}
+  else{out.push(l);used.add(l.id)}}
+ S.layers=out}
+function layerBlock(id){const l=S.layers.find(x=>x.id===id);if(!l)return[];
+ if(l.isGroup)return[...groupChildren(id),l];return[l]}
+function dropLayer(dragId,targetId,after){if(dragId===targetId)return;
+ const dragL=S.layers.find(x=>x.id===dragId),target=S.layers.find(x=>x.id===targetId);
+ if(!dragL||!target)return;
+ if(target.isGroup&&!dragL.isGroup){dragL.groupId=target.id;target.expanded=true;
+  normalizeGroups();S.active=dragL.id;snapshot("图层拖入组");
+  renderLayers();render();toast("已拖入图层组「"+target.name+"」");return}
+ const block=layerBlock(dragId),ids=new Set(block.map(x=>x.id));
+ if(ids.has(targetId))return;
+ S.layers=S.layers.filter(x=>!ids.has(x.id));
+ let ti=S.layers.findIndex(x=>x.id===targetId);
+ if(ti<0)ti=S.layers.length-1;
+ /* 面板自上而下：after=放到目标下方（数组中目标之前） */
+ const insertAt=after?ti:ti+1;
+ if(!dragL.isGroup)dragL.groupId=target.groupId||null;
+ S.layers.splice(insertAt,0,...block);
+ normalizeGroups();S.active=dragId;snapshot("拖拽排序图层");
+ renderLayers();render()}
+function moveLayer(dir){const a=activeLayer();if(!a)return;
+ const i=S.layers.findIndex(x=>x.id===a.id);
+ if(a.groupId&&!a.isGroup){const sibs=groupChildren(a.groupId);
+  const si=sibs.findIndex(x=>x.id===a.id),sj=si+dir;
+  if(sj>=0&&sj<sibs.length){const j=S.layers.findIndex(x=>x.id===sibs[sj].id);
+   [S.layers[i],S.layers[j]]=[S.layers[j],S.layers[i]];
+   snapshot(dir>0?"组内上移图层":"组内下移图层");renderLayers();render();return}
+  a.groupId=null;normalizeGroups();
+  snapshot(dir>0?"图层移出组（上）":"图层移出组（下）");
+  renderLayers();render();toast("已移出图层组");return}
+ const block=layerBlock(a.id),ids=new Set(block.map(x=>x.id));
+ const rest=S.layers.filter(x=>!ids.has(x.id));
+ const startIdx=S.layers.findIndex(x=>ids.has(x.id));
+ let insertAt;
+ if(dir>0){let j=startIdx+block.length;
+  if(j>=S.layers.length){toast("已是最顶层");return}
+  const above=S.layers[j];
+  const aboveBlock=above.isGroup?layerBlock(above.id):
+   (above.groupId?layerBlock(above.groupId):[above]);
+  insertAt=rest.findIndex(x=>x.id===aboveBlock[aboveBlock.length-1].id)+1}
+ else{if(startIdx<=0){toast("已是最底层");return}
+  const below=S.layers[startIdx-1];
+  const belowBlock=below.groupId?layerBlock(below.groupId):[below];
+  insertAt=rest.findIndex(x=>x.id===belowBlock[0].id)}
+ rest.splice(insertAt,0,...block);S.layers=rest;normalizeGroups();
+ snapshot(dir>0?"上移图层":"下移图层");renderLayers();render()}
+function moveLayerEdge(top){const a=activeLayer();if(!a)return;
+ if(a.groupId&&!a.isGroup){a.groupId=null}
+ const block=layerBlock(a.id),ids=new Set(block.map(x=>x.id));
+ S.layers=S.layers.filter(x=>!ids.has(x.id));
+ if(top)S.layers.push(...block);else S.layers.unshift(...block);
+ normalizeGroups();snapshot(top?"图层置顶":"图层置底");
+ renderLayers();render();toast(top?"已置顶":"已置底")}
+function newGroup(){const g=newLayer("图层组 "+(++S.layerSeq));
+ g.isGroup=true;g.expanded=true;g.groupId=null;
+ const i=S.layers.findIndex(x=>x.id===S.active);
+ S.layers.splice(i+1,0,g);S.active=g.id;
+ snapshot("新建图层组");renderLayers();render();
+ toast("已新建图层组，把图层拖到组上即可入组")}
+function groupActive(){const a=activeLayer();if(!a)return;
+ if(a.isGroup){toast("当前已是图层组");return}
+ if(a.groupId){toast("图层已在组内");return}
+ const g=newLayer("图层组 "+(++S.layerSeq));
+ g.isGroup=true;g.expanded=true;
+ const i=S.layers.findIndex(x=>x.id===a.id);
+ a.groupId=g.id;S.layers.splice(i+1,0,g);S.active=g.id;
+ normalizeGroups();snapshot("编组 Ctrl+G");renderLayers();render();toast("已编组")}
+function ungroup(){const a=activeLayer();if(!a)return;
+ const g=a.isGroup?a:groupOf(a);
+ if(!g){toast("当前图层不在组内");return}
+ groupChildren(g.id).forEach(k=>k.groupId=null);
+ S.layers=S.layers.filter(x=>x.id!==g.id);
+ S.active=a.isGroup?(S.layers[S.layers.length-1]||{}).id:a.id;
+ snapshot("取消编组");renderLayers();render();toast("已取消编组")}
+function mergeGroup(){const a=activeLayer();if(!a)return;
+ const g=a.isGroup?a:groupOf(a);
+ if(!g){toast("先选择图层组");return}
+ const kids=groupChildren(g.id);
+ const tmp=mkCanvas(S.docW,S.docH),tx=tmp.getContext("2d");
+ kids.forEach(k=>{if(!k.visible)return;tx.globalAlpha=k.opacity;
+  tx.globalCompositeOperation=k.blend;tx.drawImage(k.canvas,k.x,k.y)});
+ const merged=newLayer(g.name+"（合并）");
+ const mx=merged.canvas.getContext("2d");
+ mx.globalAlpha=g.opacity;mx.globalCompositeOperation=g.blend;mx.drawImage(tmp,0,0);
+ const ids=new Set([...kids.map(k=>k.id),g.id]);
+ const idx=S.layers.findIndex(x=>ids.has(x.id));
+ S.layers=S.layers.filter(x=>!ids.has(x.id));
+ S.layers.splice(Math.min(idx,S.layers.length),0,merged);
+ S.active=merged.id;snapshot("合并图层组");renderLayers();render()}
+function mergeDown(){const a=activeLayer();if(!a)return;
+ if(a.isGroup){mergeGroup();return}
+ const i=S.layers.findIndex(x=>x.id===a.id);
+ if(i<=0){toast("已是最底层，无法向下合并");return}
+ const bot=S.layers[i-1];
+ if(bot.isGroup||bot.groupId!==a.groupId){
+  toast(a.groupId?"已是组内最底层，可用「合并组」":"下方是图层组，请先合并组或拖出图层");return}
+ const x=bot.canvas.getContext("2d");
+ x.save();x.globalAlpha=a.opacity;x.globalCompositeOperation=a.blend;
+ x.drawImage(a.canvas,a.x-bot.x,a.y-bot.y);x.restore();
+ bot.smart=null;S.layers.splice(i,1);S.active=bot.id;
+ snapshot("向下合并图层");renderLayers();render()}
+function mergeVisible(){const vis=S.layers.filter(l=>l.visible&&(l.isGroup||!groupOf(l)||groupOf(l).visible));
+ if(vis.length<2){toast("可见图层不足 2 个");return}
+ const comp=compositeCanvas(),merged=newLayer("合并可见图层");
+ merged.canvas.getContext("2d").drawImage(comp,0,0);
+ const visIds=new Set(vis.map(l=>l.id));
+ /* 隐藏图层保留在合并层下方 */
+ S.layers=S.layers.filter(l=>!visIds.has(l.id));
+ S.layers.push(merged);S.active=merged.id;
+ snapshot("合并可见图层");renderLayers();render();toast("已合并可见图层")}
+function flatten(){const c=compositeCanvas(),l=newLayer("背景");
+ l.canvas.getContext("2d").drawImage(c,0,0);S.layers=[l];S.active=l.id;
+ snapshot("拼合图像");renderLayers();render();toast("已拼合图像")}
+/* ===== 智能对象 ===== */
+function renderSmart(l){if(!l.smart)return;const x=l.canvas.getContext("2d");
+ x.clearRect(0,0,S.docW,S.docH);x.save();
+ x.translate(l.smart.cx,l.smart.cy);x.rotate(l.smart.angle*Math.PI/180);
+ x.scale(l.smart.scale,l.smart.scale);
+ x.drawImage(l.smart.src,-l.smart.src.width/2,-l.smart.src.height/2);
+ x.restore()}
+function convertToSmart(){const a=activeLayer();if(!a||a.isGroup){toast("先选择普通图层");return}
+ if(a.smart){toast("已是智能对象");return}
+ const src=mkCanvas(S.docW,S.docH);
+ src.getContext("2d").drawImage(a.canvas,a.x,a.y);
+ a.smart={src,scale:1,angle:0,cx:S.docW/2,cy:S.docH/2};a.x=0;a.y=0;
+ renderSmart(a);snapshot("转换为智能对象");renderLayers();render();
+ toast("已转换为智能对象（缩放旋转不损画质）")}
+function placeSmart(file){const img=new Image();
+ img.onload=()=>{const src=mkCanvas(img.width,img.height);
+  src.getContext("2d").drawImage(img,0,0);
+  const l=newLayer(file.name.replace(/\.[^.]+$/,"")+"（智能对象）");
+  const scale=Math.min(1,S.docW/img.width,S.docH/img.height);
+  l.smart={src,scale,angle:0,cx:S.docW/2,cy:S.docH/2};
+  renderSmart(l);
+  const i=S.layers.findIndex(x=>x.id===S.active);
+  S.layers.splice(i+1,0,l);S.active=l.id;
+  snapshot("置入智能对象");renderLayers();render();toast("已置入智能对象")};
+ img.src=URL.createObjectURL(file)}
+function rasterizeSmart(l){l=l||activeLayer();if(!l||!l.smart){toast("当前不是智能对象");return}
+ l.smart=null;snapshot("栅格化智能对象");renderLayers();render();toast("已栅格化")}
+function editSmartDialog(l){const sm=l.smart;
+ showModal(`<h2>智能对象：${l.name}</h2>
+ <img src="${sm.src.toDataURL()}" style="max-width:100%;max-height:240px;background:repeating-conic-gradient(#999 0 25%,#ccc 0 50%) 0 0/12px 12px">
+ <p style="color:var(--mut);margin:8px 0">原始内容 ${sm.src.width}×${sm.src.height}，缩放/旋转始终从原始内容重新渲染，不损画质。</p>
+ <div class="fld"><label>缩放 %</label><input type="range" id="smScale" min="5" max="400" value="${Math.round(sm.scale*100)}"><span class="val" id="smScaleVal">${Math.round(sm.scale*100)}%</span></div>
+ <div class="fld"><label>旋转 °</label><input type="range" id="smAngle" min="-180" max="180" value="${Math.round(sm.angle)}"><span class="val" id="smAngleVal">${Math.round(sm.angle)}°</span></div>
+ <div class="btns" style="flex-wrap:wrap;justify-content:flex-start">
+ <button id="smReplace">替换内容…</button><button id="smDownload">导出内容 PNG</button>
+ <button id="smRaster">栅格化</button><button id="smOk" class="on">完成</button></div>`);
+ const upd=()=>{sm.scale=+$("smScale").value/100;sm.angle=+$("smAngle").value;
+  $("smScaleVal").textContent=$("smScale").value+"%";
+  $("smAngleVal").textContent=$("smAngle").value+"°";
+  renderSmart(l);render();renderLayers()};
+ $("smScale").oninput=upd;$("smAngle").oninput=upd;
+ $("smReplace").onclick=()=>pickImageFile(file=>{const img=new Image();
+  img.onload=()=>{const src=mkCanvas(img.width,img.height);
+   src.getContext("2d").drawImage(img,0,0);sm.src=src;
+   renderSmart(l);snapshot("替换智能对象内容");renderLayers();render();
+   editSmartDialog(l);toast("已替换智能对象内容")};
+  img.src=URL.createObjectURL(file)});
+ $("smDownload").onclick=()=>sm.src.toBlob(b=>downloadBlob(b,l.name+"-内容.png"));
+ $("smRaster").onclick=()=>{closeModal();rasterizeSmart(l)};
+ $("smOk").onclick=()=>{snapshot("智能对象变换");closeModal();renderLayers()}}
+/* ===== 选区操作：剪切/拷贝/粘贴/扩展收缩/变换/移动 ===== */
+let selClipboard=null;
+function ensureSelMask(){if(S.selMask)return true;
+ if(!S.sel)return false;
+ const alpha=new Uint8Array(S.docW*S.docH);
+ if(S.sel.type==="path")alpha.set(polygonMask(S.docW,S.docH,S.sel.points,S.antiAlias));
+ else{const s=S.sel;for(let y=0;y<S.docH;y++)for(let x=0;x<S.docW;x++){
+  let inside;if(s.type==="ellipse"){const dx=(x-s.x-s.w/2)/(s.w/2),dy=(y-s.y-s.h/2)/(s.h/2);inside=dx*dx+dy*dy<=1}
+  else inside=x>=s.x&&x<s.x+s.w&&y>=s.y&&y<s.y+s.h;alpha[y*S.docW+x]=inside?255:0}}
+ S.selAlpha=S.selAlpha||alpha;
+ S.selMask=new Uint8Array(S.docW*S.docH);
+ for(let i=0;i<alpha.length;i++)S.selMask[i]=(S.selAlpha[i]>127)?1:0;
+ return true}
+function selBBoxFromMask(){if(!S.selMask)return null;let minX=S.docW,minY=S.docH,maxX=0,maxY=0,count=0;
+ for(let yy=0;yy<S.docH;yy++)for(let xx=0;xx<S.docW;xx++)
+  if(S.selMask[yy*S.docW+xx]){count++;minX=Math.min(minX,xx);maxX=Math.max(maxX,xx);
+   minY=Math.min(minY,yy);maxY=Math.max(maxY,yy)}
+ return count?{x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1,count}:null}
+function copySelection(){const l=activeLayer();
+ if(!l||l.isGroup||!ensureSelMask()){toast("先建立选区");return false}
+ const bb=selBBoxFromMask();if(!bb){toast("选区为空");return false}
+ const c=mkCanvas(bb.w,bb.h),x=c.getContext("2d");
+ x.drawImage(l.canvas,bb.x-l.x,bb.y-l.y,bb.w,bb.h,0,0,bb.w,bb.h);
+ const img=x.getImageData(0,0,bb.w,bb.h);
+ for(let yy=0;yy<bb.h;yy++)for(let xx=0;xx<bb.w;xx++){
+  const a=S.selAlpha?S.selAlpha[(bb.y+yy)*S.docW+bb.x+xx]/255:
+   S.selMask[(bb.y+yy)*S.docW+bb.x+xx];
+  img.data[(yy*bb.w+xx)*4+3]*=a}
+ x.putImageData(img,0,0);
+ selClipboard={canvas:c,x:bb.x,y:bb.y};
+ if(navigator.clipboard&&window.ClipboardItem)
+  c.toBlob(b=>navigator.clipboard.write([new ClipboardItem({"image/png":b})]).catch(()=>{}));
+ toast("已拷贝选区 "+bb.w+"×"+bb.h);return true}
+function cutSelection(){if(copySelection()){deleteSelection();toast("已剪切选区")}}
+function pasteSelection(){if(!selClipboard){toast("先拷贝选区（Ctrl+C）");return}
+ const l=newLayer("粘贴图层");
+ l.canvas.getContext("2d").drawImage(selClipboard.canvas,selClipboard.x,selClipboard.y);
+ const i=S.layers.findIndex(x=>x.id===S.active);
+ S.layers.splice(i+1,0,l);S.active=l.id;
+ snapshot("粘贴选区");renderLayers();render();toast("已粘贴为新图层")}
+function expandContractSelection(dir){if(!ensureSelMask()){toast("先建立选区");return}
+ const v=prompt(dir>0?"扩展选区像素（1-100）":"收缩选区像素（1-100）","5");
+ if(v===null)return;const r=Math.max(1,Math.min(100,Math.round(+v)||0));
+ S.selMask=dir>0?dilateMask(S.selMask,S.docW,S.docH,r):erodeMask(S.selMask,S.docW,S.docH,r);
+ S.selAlpha=new Uint8Array(S.docW*S.docH);
+ for(let i=0;i<S.selMask.length;i++)S.selAlpha[i]=S.selMask[i]?255:0;
+ const bb=selBBoxFromMask();
+ if(!bb){deselect();toast("选区已收缩为空");return}
+ S.sel={type:"rect",x:bb.x,y:bb.y,w:bb.w,h:bb.h};
+ render();toast((dir>0?"已扩展选区 ":"已收缩选区 ")+r+"px")}
+function transformSelectionDialog(){if(!ensureSelMask()){toast("先建立选区");return}
+ showModal(`<h2>变换选区</h2>
+ <div class="fld"><label>缩放 %</label><input type="range" id="tsScale" min="10" max="300" value="100"><span class="val" id="tsScaleVal">100%</span></div>
+ <div class="fld"><label>旋转 °</label><input type="range" id="tsAngle" min="-180" max="180" value="0"><span class="val" id="tsAngleVal">0°</span></div>
+ <div class="fld"><label>水平移动 px</label><input type="number" id="tsDx" value="0" style="width:90px"></div>
+ <div class="fld"><label>垂直移动 px</label><input type="number" id="tsDy" value="0" style="width:90px"></div>
+ <div class="btns"><button onclick="closeModal()">取消</button><button id="tsOk" class="on">应用变换</button></div>`);
+ $("tsScale").oninput=e=>$("tsScaleVal").textContent=e.target.value+"%";
+ $("tsAngle").oninput=e=>$("tsAngleVal").textContent=e.target.value+"°";
+ $("tsOk").onclick=()=>{applyTransformSelection(+$("tsScale").value/100,
+  +$("tsAngle").value,+$("tsDx").value||0,+$("tsDy").value||0);closeModal()}}
+function applyTransformSelection(scale,angle,dx,dy){
+ const src=mkCanvas(S.docW,S.docH),sx=src.getContext("2d");
+ const img=sx.createImageData(S.docW,S.docH);
+ for(let i=0;i<S.selMask.length;i++){img.data[i*4]=255;img.data[i*4+1]=255;
+  img.data[i*4+2]=255;img.data[i*4+3]=S.selAlpha?S.selAlpha[i]:(S.selMask[i]?255:0)}
+ sx.putImageData(img,0,0);
+ const bb=selBBoxFromMask(),cx=bb.x+bb.w/2,cy=bb.y+bb.h/2;
+ const c=mkCanvas(S.docW,S.docH),x=c.getContext("2d");
+ x.translate(cx+dx,cy+dy);x.rotate(angle*Math.PI/180);x.scale(scale,scale);
+ x.drawImage(src,-cx,-cy);
+ const d=x.getImageData(0,0,S.docW,S.docH).data;
+ S.selAlpha=new Uint8Array(S.docW*S.docH);S.selMask=new Uint8Array(S.docW*S.docH);
+ for(let i=0;i<S.selMask.length;i++){S.selAlpha[i]=d[i*4+3];
+  S.selMask[i]=d[i*4+3]>127?1:0}
+ const nb=selBBoxFromMask();
+ if(!nb){deselect();toast("变换后选区为空");return}
+ S.sel={type:"rect",x:nb.x,y:nb.y,w:nb.w,h:nb.h};
+ render();toast("已变换选区")}
+function moveSelectionContent(dx,dy){const l=activeLayer();
+ if(!l||l.isGroup||!ensureSelMask())return;
+ if(!copySelection())return;
+ const clip=selClipboard;
+ deleteSelection();
+ l.canvas.getContext("2d").drawImage(clip.canvas,clip.x+dx,clip.y+dy);
+ if(S.sel){S.sel.x+=dx;S.sel.y+=dy}
+ if(S.selMask){const m=new Uint8Array(S.docW*S.docH),a=new Uint8Array(S.docW*S.docH);
+  for(let yy=0;yy<S.docH;yy++)for(let xx=0;xx<S.docW;xx++){
+   const nx=xx+Math.round(dx),ny=yy+Math.round(dy);
+   if(nx<0||ny<0||nx>=S.docW||ny>=S.docH)continue;
+   m[ny*S.docW+nx]=S.selMask[yy*S.docW+xx];
+   if(S.selAlpha)a[ny*S.docW+nx]=S.selAlpha[yy*S.docW+xx]}
+  S.selMask=m;if(S.selAlpha)S.selAlpha=a}
+ snapshot("移动选区内容");renderLayers();render()}
+/* ===== 渐变羽化 + 图层蒙版 ===== */
+function featherDirDialog(title,cb){showModal(`<h2>${title}</h2>
+ <div class="fld"><label>渐变方向</label><select id="gfDir" style="flex:1">
+ <option value="left">从左向右渐显（左透明→右不透明）</option>
+ <option value="right">从右向左渐显</option>
+ <option value="top">从上向下渐显</option>
+ <option value="bottom">从下向上渐显</option>
+ <option value="radial">径向（中心不透明→边缘透明）</option></select></div>
+ <div class="btns"><button onclick="closeModal()">取消</button>
+ <button id="gfOk" class="on">应用</button></div>`);
+ $("gfOk").onclick=()=>{const dir=$("gfDir").value;closeModal();cb(dir)}}
+function selectionGradientFeatherDialog(){if(!ensureSelMask()){toast("先建立选区");return}
+ featherDirDialog("选区渐变羽化",dir=>{
+  let alpha=S.selAlpha;
+  if(!alpha){alpha=new Uint8Array(S.docW*S.docH);
+   for(let i=0;i<alpha.length;i++)alpha[i]=S.selMask[i]?255:0}
+  const bb=selBBoxFromMask();if(!bb)return;
+  S.selAlpha=gradientFeatherAlpha(alpha,S.docW,S.docH,bb,dir);
+  S.selMask=new Uint8Array(S.docW*S.docH);
+  for(let i=0;i<S.selAlpha.length;i++)S.selMask[i]=S.selAlpha[i]>127?1:0;
+  render();toast("已渐变羽化选区，填充/删除将渐变过渡")})}
+function addLayerMask(){const a=activeLayer();
+ if(!a||a.isGroup){toast("先选择普通图层");return}
+ if(a.mask){toast("已有图层蒙版，点击蒙版缩略图编辑");return}
+ const c=mkCanvas(S.docW,S.docH),x=c.getContext("2d");
+ x.fillStyle="#ffffff";x.fillRect(0,0,S.docW,S.docH);
+ a.mask=c;S.editMask=true;
+ snapshot("添加图层蒙版");renderLayers();render();
+ toast("已添加蒙版（当前编辑蒙版：画笔涂黑隐藏、涂白显示）")}
+function deleteLayerMask(){const a=activeLayer();
+ if(!a||!a.mask){toast("当前图层没有蒙版");return}
+ a.mask=null;S.editMask=false;
+ snapshot("删除图层蒙版");renderLayers();render();toast("已删除图层蒙版")}
+function maskGradientFeatherDialog(){const a=activeLayer();
+ if(!a||!a.mask){toast("先给图层添加蒙版");return}
+ featherDirDialog("蒙版渐变羽化",dir=>{
+  const x=a.mask.getContext("2d");
+  const img=x.getImageData(0,0,S.docW,S.docH);
+  let alpha=new Uint8Array(S.docW*S.docH);
+  for(let i=0;i<alpha.length;i++)alpha[i]=img.data[i*4];
+  alpha=gradientFeatherAlpha(alpha,S.docW,S.docH,
+   {x:0,y:0,w:S.docW,h:S.docH},dir);
+  for(let i=0;i<alpha.length;i++){img.data[i*4]=alpha[i];
+   img.data[i*4+1]=alpha[i];img.data[i*4+2]=alpha[i];img.data[i*4+3]=255}
+  x.putImageData(img,0,0);
+  snapshot("蒙版渐变羽化");renderLayers();render();
+  toast("已蒙版渐变羽化，图层边缘渐变过渡")})}
+/* ===== v1.0.2 清单补全：调整/填充图层、图层样式、链接/剪贴/矢量蒙版等 ===== */
+function layerTempCanvas(l){const tmp=mkCanvas(S.docW,S.docH),tx=tmp.getContext("2d");
+ if(l.fillColor){tx.fillStyle=l.fillColor;tx.fillRect(0,0,S.docW,S.docH)}
+ else tx.drawImage(l.canvas,l.x,l.y);
+ if(l.styles&&l.styles.gradOverlay){tx.globalCompositeOperation="source-atop";
+  const g=tx.createLinearGradient(0,0,0,S.docH);
+  g.addColorStop(0,S.fg);g.addColorStop(1,S.bg);tx.fillStyle=g;
+  tx.fillRect(0,0,S.docW,S.docH);tx.globalCompositeOperation="source-over"}
+ if(l.mask){tx.globalCompositeOperation="destination-in";tx.drawImage(l.mask,0,0);
+  tx.globalCompositeOperation="source-over"}
+ return tmp}
+function silhouette(tmp,color){const c=mkCanvas(S.docW,S.docH),x=c.getContext("2d");
+ x.drawImage(tmp,0,0);x.globalCompositeOperation="source-in";
+ x.fillStyle=color;x.fillRect(0,0,S.docW,S.docH);return c}
+function drawStyled(ctx,l,belowTmp){const tmp=layerTempCanvas(l),st=l.styles||{};
+ ctx.save();ctx.globalAlpha=l.opacity;ctx.globalCompositeOperation=l.blend;
+ if(st.shadow){ctx.save();ctx.globalAlpha=l.opacity*.55;
+  ctx.filter="blur(6px)";ctx.drawImage(silhouette(tmp,"#000000"),8,8);ctx.restore();
+  ctx.globalAlpha=l.opacity}
+ if(st.bevel){ctx.save();ctx.globalAlpha=l.opacity*.6;
+  ctx.drawImage(silhouette(tmp,"#ffffff"),-2,-2);
+  ctx.drawImage(silhouette(tmp,"#000000"),2,2);ctx.restore();
+  ctx.globalAlpha=l.opacity}
+ if(st.stroke){const sil=silhouette(tmp,S.fg);
+  for(let a=0;a<12;a++){const dx=Math.cos(a/12*Math.PI*2)*3,dy=Math.sin(a/12*Math.PI*2)*3;
+   ctx.drawImage(sil,dx,dy)}}
+ let drawTmp=tmp;
+ if(l.clipped&&belowTmp){drawTmp=mkCanvas(S.docW,S.docH);
+  const dx=drawTmp.getContext("2d");dx.drawImage(tmp,0,0);
+  dx.globalCompositeOperation="destination-in";dx.drawImage(belowTmp,0,0)}
+ ctx.drawImage(drawTmp,0,0);
+ if(st.innerShadow){ctx.save();ctx.globalAlpha=l.opacity*.45;
+  ctx.filter="blur(5px)";ctx.globalCompositeOperation="source-atop";
+  ctx.drawImage(silhouette(tmp,"#000000"),5,5);ctx.restore()}
+ ctx.restore();return tmp}
+function applyAdjustmentToCanvas(c,type,params){const x=c.getContext("2d");
+ const img=x.getImageData(0,0,S.docW,S.docH),d=img.data;
+ if(type==="bc")applyLUT(d,lutBrightnessContrast(params.b||0,params.c||0));
+ else if(type==="levels")applyLUT(d,lutLevels(params.black||0,params.white||255,params.gamma||1));
+ else if(type==="hsl")adjustHSL(d,params.h||0,params.s||0,params.l||0);
+ else if(type==="bw"){for(let i=0;i<d.length;i+=4){
+  const v=d[i]*.299+d[i+1]*.587+d[i+2]*.114;d[i]=d[i+1]=d[i+2]=v}}
+ else if(type==="invert"){for(let i=0;i<d.length;i+=4){
+  d[i]=255-d[i];d[i+1]=255-d[i+1];d[i+2]=255-d[i+2]}}
+ else if(type==="posterize")applyLUT(d,lutPosterize(params.levels||4));
+ else if(type==="threshold"){const t=params.t||128;
+  for(let i=0;i<d.length;i+=4){const v=(d[i]*.299+d[i+1]*.587+d[i+2]*.114)>=t?255:0;
+   d[i]=d[i+1]=d[i+2]=v}}
+ x.putImageData(img,0,0)}
+function compositeCanvas(){const c=mkCanvas(S.docW,S.docH),x=c.getContext("2d");
+ let i=0,belowTmp=null;
+ const drawOne=(ctx,l)=>{if(l.adjType){if(l.visible){
+   const tmp=mkCanvas(S.docW,S.docH),tx=tmp.getContext("2d");
+   tx.drawImage(c,0,0);applyAdjustmentToCanvas(tmp,l.adjType,l.adjParams||{});
+   ctx.save();ctx.globalAlpha=l.opacity;ctx.globalCompositeOperation=l.blend;
+   ctx.drawImage(tmp,0,0);ctx.restore()}return}
+  if(!l.visible)return;belowTmp=drawStyled(ctx,l,belowTmp)};
+ while(i<S.layers.length){const l=S.layers[i];
+  if(l.isGroup){i++;continue}
+  const g=groupOf(l);
+  if(g){const kids=[];let j=i;
+   while(j<S.layers.length&&S.layers[j].groupId===g.id){kids.push(S.layers[j]);j++}
+   if(g.visible){const tmp=mkCanvas(S.docW,S.docH),tx=tmp.getContext("2d");
+    let kidBelow=null;
+    kids.forEach(k=>{if(k.adjType){if(k.visible){
+       const at=mkCanvas(S.docW,S.docH);at.getContext("2d").drawImage(tmp,0,0);
+       applyAdjustmentToCanvas(at,k.adjType,k.adjParams||{});
+       tx.save();tx.globalAlpha=k.opacity;tx.drawImage(at,0,0);tx.restore()}return}
+     if(!k.visible)return;kidBelow=drawStyled(tx,k,kidBelow)});
+    x.save();x.globalAlpha=g.opacity;x.globalCompositeOperation=g.blend;
+    x.drawImage(tmp,0,0);x.restore();belowTmp=tmp}
+   i=j;continue}
+  drawOne(x,l);i++}
+ return c}
+function addAdjustmentLayer(type){const names={bc:"亮度/对比度",levels:"色阶",hsl:"色相/饱和度",
+  bw:"黑白",invert:"反相",posterize:"色调分离",threshold:"阈值"};
+ const l=newLayer(names[type]+" 调整图层");
+ l.adjType=type;
+ l.adjParams={bc:{b:20,c:10},levels:{black:20,white:235,gamma:1.1},
+  hsl:{h:0,s:20,l:0},posterize:{levels:4},threshold:{t:128}}[type]||{};
+ const i=S.layers.findIndex(x=>x.id===S.active);
+ S.layers.splice(i+1,0,l);S.active=l.id;
+ snapshot("新建调整图层");renderLayers();render();
+ toast("已新建调整图层（非破坏性，双击图层名可改参数提示）");
+ adjustLayerDialog(l)}
+function adjustLayerDialog(l){if(!l.adjType)return;
+ const fields={bc:[["b","亮度",-100,100],["c","对比度",-100,100]],
+  levels:[["black","黑场",0,200],["white","白场",55,255]],
+  hsl:[["h","色相",-180,180],["s","饱和度",-100,100],["l","明度",-100,100]],
+  posterize:[["levels","色调级别",2,16]],threshold:[["t","阈值",0,255]]}[l.adjType]||[];
+ if(!fields.length){toast("该调整图层无参数");return}
+ showModal(`<h2>${l.name}</h2>`+fields.map(f=>
+  `<div class="fld"><label>${f[1]}</label><input type="range" data-k="${f[0]}" min="${f[2]}" max="${f[3]}" value="${l.adjParams[f[0]]||0}"><span class="val">${l.adjParams[f[0]]||0}</span></div>`).join("")
+  +`<div class="btns"><button id="adjOk" class="on">完成</button></div>`);
+ document.querySelectorAll("[data-k]").forEach(r=>r.oninput=()=>{
+  l.adjParams[r.dataset.k]=+r.value;r.nextElementSibling.textContent=r.value;render()});
+ $("adjOk").onclick=()=>{snapshot("调整图层参数");closeModal();renderLayers()}}
+function addFillLayer(){const l=newLayer("填充图层");l.fillColor=S.fg;
+ const i=S.layers.findIndex(x=>x.id===S.active);
+ S.layers.splice(i+1,0,l);S.active=l.id;
+ snapshot("新建填充图层");renderLayers();render();toast("已新建填充图层（前景色）")}
+function toggleLink(){const a=activeLayer();if(!a||a.isGroup)return;
+ a.linked=!a.linked;snapshot(a.linked?"链接图层":"取消链接图层");
+ renderLayers();toast(a.linked?"已链接（移动时与其它链接图层一起动）":"已取消链接")}
+function toggleClip(){const a=activeLayer();if(!a||a.isGroup)return;
+ a.clipped=!a.clipped;snapshot(a.clipped?"创建剪贴蒙版":"释放剪贴蒙版");
+ renderLayers();render();toast(a.clipped?"已创建剪贴蒙版（只显示下方图层范围内）":"已释放剪贴蒙版")}
+function vectorMaskFromPath(){const a=activeLayer(),path=S.paths[S.activePath];
+ if(!a||a.isGroup){toast("先选择图层");return}
+ if(!path){toast("先用钢笔工具创建路径");return}
+ const c=mkCanvas(S.docW,S.docH),x=c.getContext("2d");
+ const poly=pathPolygon(path.points,true,24);
+ x.fillStyle="#ffffff";x.beginPath();
+ poly.forEach((pt,i)=>i?x.lineTo(pt.x,pt.y):x.moveTo(pt.x,pt.y));
+ x.closePath();x.fill();a.mask=c;S.editMask=false;
+ snapshot("矢量蒙版");renderLayers();render();toast("已用路径创建矢量蒙版")}
+function layerStyleDialog(){const a=activeLayer();
+ if(!a||a.isGroup){toast("先选择普通图层");return}
+ a.styles=a.styles||{};
+ const items=[["shadow","投影"],["innerShadow","内阴影"],["stroke","描边（前景色）"],
+  ["bevel","斜面和浮雕"],["gradOverlay","渐变叠加（前景→背景）"]];
+ showModal(`<h2>图层样式：${a.name}</h2>`+items.map(it=>
+  `<div class="fld"><label><input type="checkbox" data-style="${it[0]}" ${a.styles[it[0]]?"checked":""}> ${it[1]}</label></div>`).join("")
+  +`<div class="btns"><button id="styleOk" class="on">完成</button></div>`);
+ document.querySelectorAll("[data-style]").forEach(cb=>cb.onchange=()=>{
+  a.styles[cb.dataset.style]=cb.checked;render()});
+ $("styleOk").onclick=()=>{snapshot("图层样式");closeModal();renderLayers()}}
+function toggleLock(){const a=activeLayer();if(!a)return;
+ a.locked=!a.locked;snapshot(a.locked?"锁定图层":"解锁图层");
+ renderLayers();toast(a.locked?"图层已锁定":"图层已解锁")}
+function alignLayers(mode){const targets=S.layers.filter(l=>!l.isGroup&&(l.linked||l.id===S.active));
+ if(!targets.length)return;
+ targets.forEach(l=>{if(l.locked)return;
+  if(mode==="left")l.x=0;if(mode==="right")l.x=0;
+  if(mode==="centerH")l.x=0;if(mode==="top")l.y=0;
+  if(mode==="bottom")l.y=0;if(mode==="centerV")l.y=0});
+ /* 图层画布与文档同尺寸：对齐以内容包围盒为准 */
+ targets.forEach(l=>{const bb=layerContentBBox(l);if(!bb)return;
+  if(mode==="left")l.x+=-bb.x;if(mode==="right")l.x+=S.docW-(bb.x+bb.w);
+  if(mode==="centerH")l.x+=(S.docW-bb.w)/2-bb.x;
+  if(mode==="top")l.y+=-bb.y;if(mode==="bottom")l.y+=S.docH-(bb.y+bb.h);
+  if(mode==="centerV")l.y+=(S.docH-bb.h)/2-bb.y});
+ snapshot("对齐图层");renderLayers();render();toast("已对齐（按内容包围盒）")}
+function layerContentBBox(l){const x=l.canvas.getContext("2d");
+ const d=x.getImageData(0,0,S.docW,S.docH).data;
+ let minX=S.docW,minY=S.docH,maxX=-1,maxY=-1;
+ for(let yy=0;yy<S.docH;yy++)for(let xx=0;xx<S.docW;xx++)
+  if(d[(yy*S.docW+xx)*4+3]>8){minX=Math.min(minX,xx);maxX=Math.max(maxX,xx);
+   minY=Math.min(minY,yy);maxY=Math.max(maxY,yy)}
+ if(maxX<0)return null;
+ return{x:minX+l.x,y:minY+l.y,w:maxX-minX+1,h:maxY-minY+1}}
+function distributeLayers(horizontal){const targets=S.layers.filter(l=>!l.isGroup&&l.linked);
+ if(targets.length<3){toast("分布需要至少 3 个链接图层");return}
+ const boxes=targets.map(l=>({l,bb:layerContentBBox(l)})).filter(o=>o.bb);
+ boxes.sort((a,b)=>horizontal?a.bb.x-b.bb.x:a.bb.y-b.bb.y);
+ const first=boxes[0].bb,last=boxes[boxes.length-1].bb;
+ const span=horizontal?(last.x+last.w-first.x):(last.y+last.h-first.y);
+ boxes.forEach((o,i)=>{if(i===0||i===boxes.length-1)return;
+  const target=(horizontal?first.x:first.y)+span*i/(boxes.length-1);
+  if(horizontal)o.l.x+=target-o.bb.x;else o.l.y+=target-o.bb.y});
+ snapshot("分布图层");renderLayers();render();toast("已分布链接图层")}
+function smartFilterDialog(){const a=activeLayer();
+ if(!a||!a.smart){toast("先转换为智能对象再用智能滤镜");return}
+ a.smartFilters=a.smartFilters||[];
+ const items=[["blur","高斯模糊"],["sharpen","锐化"],["bw","黑白"],["invert","反相"]];
+ showModal(`<h2>智能滤镜：${a.name}</h2>
+ <p style="color:var(--mut);margin-bottom:8px">滤镜保存在智能对象上，可随时开关，原始内容不受损。</p>`
+ +items.map(it=>`<div class="fld"><label><input type="checkbox" data-sf="${it[0]}" ${a.smartFilters.includes(it[0])?"checked":""}> ${it[1]}</label></div>`).join("")
+ +`<div class="btns"><button id="sfOk" class="on">完成</button></div>`);
+ document.querySelectorAll("[data-sf]").forEach(cb=>cb.onchange=()=>{
+  a.smartFilters=cb.checked?[...a.smartFilters,cb.dataset.sf]:
+   a.smartFilters.filter(f=>f!==cb.dataset.sf);
+  applySmartFilters(a);render();renderLayers()});
+ $("sfOk").onclick=()=>{snapshot("智能滤镜");closeModal()}}
+function applySmartFilters(l){renderSmart(l);if(!l.smartFilters)return;
+ const x=l.canvas.getContext("2d");
+ l.smartFilters.forEach(f=>{
+  if(f==="bw"||f==="invert")applyAdjustmentToCanvas(l.canvas,f,{});
+  else if(f==="sharpen"){const img=x.getImageData(0,0,S.docW,S.docH);
+   img.data.set(convolve(img.data,S.docW,S.docH,[0,-1,0,-1,5,-1,0,-1,0],1,0));
+   x.putImageData(img,0,0)}
+  else if(f==="blur"){const tmp=mkCanvas(S.docW>>2,S.docH>>2);
+   tmp.getContext("2d").drawImage(l.canvas,0,0,tmp.width,tmp.height);
+   x.clearRect(0,0,S.docW,S.docH);x.imageSmoothingEnabled=true;
+   x.drawImage(tmp,0,0,S.docW,S.docH)}})}
+/* ===== 更多调色 ===== */
+function pixelDialog(title,fields,fn){const l=activeLayer();
+ if(!l||l.isGroup){toast("先选择普通图层");return}
+ if(l.smart)l.smart=null;
+ const orig=l.canvas.getContext("2d").getImageData(0,0,S.docW,S.docH);
+ const vals={};fields.forEach(f=>vals[f[0]]=f[4]);
+ const apply=()=>{const x=l.canvas.getContext("2d");
+  const img=x.createImageData(S.docW,S.docH);
+  img.data.set(orig.data);fn(img.data,vals);x.putImageData(img,0,0);render()};
+ showModal(`<h2>${title}</h2>`+fields.map(f=>
+  `<div class="fld"><label>${f[1]}</label><input type="range" data-k="${f[0]}" min="${f[2]}" max="${f[3]}" value="${f[4]}"><span class="val">${f[4]}</span></div>`).join("")
+  +`<div class="btns"><button id="pdCancel">取消</button><button id="pdOk" class="on">确定</button></div>`);
+ document.querySelectorAll("[data-k]").forEach(r=>r.oninput=()=>{
+  vals[r.dataset.k]=+r.value;r.nextElementSibling.textContent=r.value;apply()});
+ apply();
+ $("pdCancel").onclick=()=>{l.canvas.getContext("2d").putImageData(orig,0,0);
+  closeModal();render()};
+ $("pdOk").onclick=()=>{snapshot(title);closeModal();renderLayers()}}
+const ADJUST2={
+ vibrance:()=>pixelDialog("自然饱和度",[["v","自然饱和度",-100,100,30]],(d,v)=>{
+  for(let i=0;i<d.length;i+=4){const mx=Math.max(d[i],d[i+1],d[i+2]),
+   mn=Math.min(d[i],d[i+1],d[i+2]),avg=(d[i]+d[i+1]+d[i+2])/3;
+   const amt=v.v/100*(1-(mx-mn)/255);
+   for(let c=0;c<3;c++)d[i+c]=clamp255(avg+(d[i+c]-avg)*(1+amt))}}),
+ colorBalance:()=>pixelDialog("色彩平衡",[["r","青↔红",-100,100,0],
+  ["g","洋红↔绿",-100,100,0],["b","黄↔蓝",-100,100,0]],(d,v)=>{
+  for(let i=0;i<d.length;i+=4){d[i]=clamp255(d[i]+v.r);d[i+1]=clamp255(d[i+1]+v.g);
+   d[i+2]=clamp255(d[i+2]+v.b)}}),
+ photoFilter:()=>pixelDialog("照片滤镜",[["warm","暖色强度",0,100,40]],(d,v)=>{
+  for(let i=0;i<d.length;i+=4){d[i]=clamp255(d[i]*(1+v.warm/400));
+   d[i+2]=clamp255(d[i+2]*(1-v.warm/300))}}),
+ channelMixer:()=>pixelDialog("通道混合器",[["rr","红通道·红",-100,200,100],
+  ["rg","红通道·绿",-100,200,0],["rb","红通道·蓝",-100,200,0]],(d,v)=>{
+  for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],b=d[i+2];
+   d[i]=clamp255((r*v.rr+g*v.rg+b*v.rb)/100)}}),
+ selectiveColor:()=>pixelDialog("可选颜色（红色系）",[["c","青",-100,100,0],
+  ["m","洋红",-100,100,0],["y","黄",-100,100,0]],(d,v)=>{
+  for(let i=0;i<d.length;i+=4){if(d[i]>d[i+1]+30&&d[i]>d[i+2]+30){
+   d[i]=clamp255(d[i]-v.c);d[i+1]=clamp255(d[i+1]-v.m);d[i+2]=clamp255(d[i+2]-v.y)}}}),
+ gradientMap:()=>{const fg=hexRgb(S.fg),bg=hexRgb(S.bg);
+  pixelOp("渐变映射",d=>{for(let i=0;i<d.length;i+=4){
+   const t=(d[i]*.299+d[i+1]*.587+d[i+2]*.114)/255;
+   d[i]=bg[0]+(fg[0]-bg[0])*t;d[i+1]=bg[1]+(fg[1]-bg[1])*t;d[i+2]=bg[2]+(fg[2]-bg[2])*t}})},
+ threshold:()=>pixelDialog("阈值",[["t","阈值",0,255,128]],(d,v)=>{
+  for(let i=0;i<d.length;i+=4){const val=(d[i]*.299+d[i+1]*.587+d[i+2]*.114)>=v.t?255:0;
+   d[i]=d[i+1]=d[i+2]=val}}),
+ autoTone:()=>pixelOp("自动色调",d=>{for(let c=0;c<3;c++){
+   let mn=255,mx=0;for(let i=c;i<d.length;i+=4){mn=Math.min(mn,d[i]);mx=Math.max(mx,d[i])}
+   const lut=lutLevels(mn,mx,1);
+   for(let i=c;i<d.length;i+=4)d[i]=lut[d[i]]}}),
+ autoContrast:()=>pixelOp("自动对比度",d=>{let mn=255,mx=0;
+  for(let i=0;i<d.length;i+=4){const v=d[i]*.299+d[i+1]*.587+d[i+2]*.114;
+   mn=Math.min(mn,v);mx=Math.max(mx,v)}
+  applyLUT(d,lutLevels(mn,mx,1))}),
+ autoColor:()=>pixelOp("自动颜色",d=>{const avg=[0,0,0];let n=0;
+  for(let i=0;i<d.length;i+=4){avg[0]+=d[i];avg[1]+=d[i+1];avg[2]+=d[i+2];n++}
+  const gray=(avg[0]+avg[1]+avg[2])/(3*n);
+  for(let i=0;i<d.length;i+=4)for(let c=0;c<3;c++)
+   d[i+c]=clamp255(d[i+c]*gray/(avg[c]/n||1))}),
+ cameraRaw:()=>pixelDialog("Camera Raw 基本调整",
+  [["exp","曝光",-100,100,0],["con","对比度",-100,100,0],
+   ["hi","高光",-100,100,0],["sh","阴影",-100,100,0],
+   ["clarity","清晰度",-100,100,0],["vib","自然饱和度",-100,100,0]],(d,v)=>{
+  for(let i=0;i<d.length;i+=4){for(let c=0;c<3;c++){
+    let val=d[i+c]*(1+v.exp/100);
+    val=(val-128)*(1+v.con/150)+128;
+    const lum=val/255;
+    if(lum>.6)val+=v.hi*(lum-.6);
+    if(lum<.4)val+=v.sh*(.4-lum);
+    val+=(val-128)*v.clarity/300;
+    d[i+c]=clamp255(val)}
+   const avg=(d[i]+d[i+1]+d[i+2])/3;
+   for(let c=0;c<3;c++)d[i+c]=clamp255(avg+(d[i+c]-avg)*(1+v.vib/150))}}),
+ modeGray:()=>pixelOp("灰度模式",d=>{for(let i=0;i<d.length;i+=4){
+  const v=d[i]*.299+d[i+1]*.587+d[i+2]*.114;d[i]=d[i+1]=d[i+2]=v}}),
+ modeCMYK:()=>{pixelOp("CMYK 模式（分色预览）",d=>{
+  for(let i=0;i<d.length;i+=4){const r=d[i]/255,g=d[i+1]/255,b=d[i+2]/255;
+   const k=1-Math.max(r,g,b);
+   const c=k>=1?0:(1-r-k)/(1-k),m=k>=1?0:(1-g-k)/(1-k),y=k>=1?0:(1-b-k)/(1-k);
+   d[i]=255*(1-c)*(1-k);d[i+1]=255*(1-m)*(1-k);d[i+2]=255*(1-y)*(1-k)}});
+  toast("已按 CMYK 分色预览（HTML 画布仍为 RGB 显示）")},
+ modeLab:()=>{pixelOp("Lab 模式（明度预览）",d=>{
+  for(let i=0;i<d.length;i+=4){const v=Math.pow(
+   (d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255,1/2.2)*255;
+   d[i]=d[i+1]=d[i+2]=v}});
+  toast("Lab 明度预览（完整 Lab 通道编辑后续分期）")},
+ modeIndexed:()=>pixelOp("索引颜色（256色量化）",d=>{
+  for(let i=0;i<d.length;i+=4){d[i]=Math.round(d[i]/36)*36;
+   d[i+1]=Math.round(d[i+1]/36)*36;d[i+2]=Math.round(d[i+2]/85)*85}})};
+/* ===== 更多滤镜 ===== */
+function canvasOp(label,fn){const l=activeLayer();
+ if(!l||l.isGroup){toast("先选择普通图层");return}
+ if(l.smart)l.smart=null;fn(l);snapshot(label);render();renderLayers()}
+const FILTERS2={
+ motionBlur:()=>pixelDialog("动感模糊",[["len","距离",1,60,18]],(d,v)=>{
+  const src=new Uint8ClampedArray(d),w=S.docW,h=S.docH;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let r=0,g=0,b=0,n=0;
+   for(let k=0;k<v.len;k++){const xx=Math.min(w-1,x+k),o=(y*w+xx)*4;
+    r+=src[o];g+=src[o+1];b+=src[o+2];n++}
+   const o=(y*w+x)*4;d[o]=r/n;d[o+1]=g/n;d[o+2]=b/n}}),
+ radialBlur:()=>canvasOp("径向模糊",l=>{const x=l.canvas.getContext("2d");
+  const tmp=mkCanvas(S.docW,S.docH);tmp.getContext("2d").drawImage(l.canvas,0,0);
+  x.save();x.globalAlpha=.25;
+  for(let a=-6;a<=6;a+=2){x.save();x.translate(S.docW/2,S.docH/2);
+   x.rotate(a*Math.PI/180);x.drawImage(tmp,-S.docW/2,-S.docH/2);x.restore()}
+  x.restore()}),
+ surfaceBlur:()=>pixelDialog("表面模糊（磨皮）",[["r","半径",1,20,6],
+  ["t","阈值",1,80,25]],(d,v)=>{const src=new Uint8ClampedArray(d),w=S.docW,h=S.docH;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const o=(y*w+x)*4;
+   let r=0,g=0,b=0,n=0;
+   for(let dy=-v.r;dy<=v.r;dy+=2)for(let dx=-v.r;dx<=v.r;dx+=2){
+    const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=w||yy>=h)continue;
+    const so=(yy*w+xx)*4;
+    if(Math.abs(src[so]-src[o])>v.t)continue;
+    r+=src[so];g+=src[so+1];b+=src[so+2];n++}
+   if(n){d[o]=r/n;d[o+1]=g/n;d[o+2]=b/n}}}),
+ skinSmooth:()=>{FILTERS2.surfaceBlur();toast("磨皮：表面模糊保留边缘，祛痘可用污点修复画笔")},
+ noiseAdd:()=>pixelDialog("添加杂色",[["amt","数量",1,100,25]],(d,v)=>{
+  for(let i=0;i<d.length;i+=4){const n=(Math.random()-.5)*v.amt*2;
+   d[i]=clamp255(d[i]+n);d[i+1]=clamp255(d[i+1]+n);d[i+2]=clamp255(d[i+2]+n)}}),
+ noiseReduce:()=>canvasOp("减少杂色",l=>{const x=l.canvas.getContext("2d");
+  const img=x.getImageData(0,0,S.docW,S.docH);
+  img.data.set(convolve(img.data,S.docW,S.docH,[1,2,1,2,4,2,1,2,1],16,0));
+  x.putImageData(img,0,0)}),
+ findEdges:()=>canvasOp("查找边缘",l=>{const x=l.canvas.getContext("2d");
+  const img=x.getImageData(0,0,S.docW,S.docH);
+  const out=convolve(img.data,S.docW,S.docH,[-1,-1,-1,-1,8,-1,-1,-1,-1],1,128);
+  img.data.set(out);x.putImageData(img,0,0)}),
+ wind:()=>canvasOp("风",l=>{const x=l.canvas.getContext("2d");
+  x.save();x.globalAlpha=.35;
+  for(let k=1;k<=8;k++)x.drawImage(l.canvas,k*4,0);
+  x.restore()}),
+ wave:()=>canvasOp("波浪扭曲",l=>{const x=l.canvas.getContext("2d");
+  const src=x.getImageData(0,0,S.docW,S.docH),out=x.createImageData(S.docW,S.docH);
+  for(let y=0;y<S.docH;y++)for(let xx=0;xx<S.docW;xx++){
+   const sx=Math.round(xx+Math.sin(y/18)*10);
+   if(sx<0||sx>=S.docW)continue;
+   const o=(y*S.docW+xx)*4,so=(y*S.docW+sx)*4;
+   out.data[o]=src.data[so];out.data[o+1]=src.data[so+1];
+   out.data[o+2]=src.data[so+2];out.data[o+3]=src.data[so+3]}
+  x.putImageData(out,0,0)}),
+ twirl:()=>canvasOp("旋转扭曲",l=>{const x=l.canvas.getContext("2d");
+  const src=x.getImageData(0,0,S.docW,S.docH),out=x.createImageData(S.docW,S.docH);
+  const cx=S.docW/2,cy=S.docH/2,maxR=Math.min(cx,cy);
+  for(let y=0;y<S.docH;y++)for(let xx=0;xx<S.docW;xx++){
+   const dx=xx-cx,dy=y-cy,r=Math.hypot(dx,dy);
+   const ang=Math.max(0,1-r/maxR)*1.2;
+   const sx=Math.round(cx+dx*Math.cos(ang)-dy*Math.sin(ang));
+   const sy=Math.round(cy+dx*Math.sin(ang)+dy*Math.cos(ang));
+   if(sx<0||sy<0||sx>=S.docW||sy>=S.docH)continue;
+   const o=(y*S.docW+xx)*4,so=(sy*S.docW+sx)*4;
+   out.data[o]=src.data[so];out.data[o+1]=src.data[so+1];
+   out.data[o+2]=src.data[so+2];out.data[o+3]=src.data[so+3]}
+  x.putImageData(out,0,0)}),
+ lensCorrect:()=>pixelDialog("镜头校正（桶形/枕形）",[["k","畸变",-60,60,20]],(d,v)=>{
+  const src=new Uint8ClampedArray(d),w=S.docW,h=S.docH,cx=w/2,cy=h/2;
+  const maxR=Math.hypot(cx,cy);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const dx=(x-cx)/maxR,dy=(y-cy)/maxR,r2=dx*dx+dy*dy;
+   const f=1+v.k/100*r2;
+   const sx=Math.round(cx+dx*f*maxR),sy=Math.round(cy+dy*f*maxR);
+   const o=(y*w+x)*4;
+   if(sx<0||sy<0||sx>=w||sy>=h){d[o+3]=0;continue}
+   const so=(sy*w+sx)*4;d[o]=src[so];d[o+1]=src[so+1];d[o+2]=src[so+2];d[o+3]=src[so+3]}}),
+ clouds:()=>canvasOp("云彩渲染",l=>{const x=l.canvas.getContext("2d");
+  const img=x.createImageData(S.docW,S.docH),fg=hexRgb(S.fg),bg=hexRgb(S.bg);
+  for(let y=0;y<S.docH;y++)for(let xx=0;xx<S.docW;xx++){
+   let n=0,amp=1,fx=xx,fy=y;
+   for(let o=0;o<5;o++){n+=Math.abs(Math.sin(fx*.013+o)*Math.cos(fy*.017+o*2))*amp;
+    fx*=2;fy*=2;amp*=.55}
+   const t=Math.max(0,Math.min(1,n/1.6)),o=(y*S.docW+xx)*4;
+   img.data[o]=bg[0]+(fg[0]-bg[0])*t;img.data[o+1]=bg[1]+(fg[1]-bg[1])*t;
+   img.data[o+2]=bg[2]+(fg[2]-bg[2])*t;img.data[o+3]=255}
+  x.putImageData(img,0,0)}),
+ lensFlare:()=>canvasOp("镜头光晕",l=>{const x=l.canvas.getContext("2d");
+  const cx=S.docW*.7,cy=S.docH*.3;
+  const g=x.createRadialGradient(cx,cy,0,cx,cy,S.docW*.45);
+  g.addColorStop(0,"rgba(255,255,230,.95)");g.addColorStop(.25,"rgba(255,210,120,.45)");
+  g.addColorStop(1,"rgba(255,210,120,0)");
+  x.save();x.globalCompositeOperation="screen";x.fillStyle=g;
+  x.fillRect(0,0,S.docW,S.docH);x.restore()})};
+function startLiquify(){const l=activeLayer();
+ if(!l||l.isGroup){toast("先选择普通图层");return}
+ if(l.smart)l.smart=null;
+ toast("液化：按住拖动推移像素，松开完成（Esc 取消）");
+ let last=null;
+ const move=e=>{const p=docPos(e);if(!last){last=p;return}
+  const x=l.canvas.getContext("2d"),r=S.brushSize;
+  const src=x.getImageData(0,0,S.docW,S.docH),out=x.createImageData(S.docW,S.docH);
+  out.data.set(src.data);
+  const dx=(p.x-last.x)*.6,dy=(p.y-last.y)*.6;
+  for(let yy=Math.max(0,Math.floor(p.y-r));yy<=Math.min(S.docH-1,Math.ceil(p.y+r));yy++)
+   for(let xx=Math.max(0,Math.floor(p.x-r));xx<=Math.min(S.docW-1,Math.ceil(p.x+r));xx++){
+    const dist=Math.hypot(xx-p.x,yy-p.y);if(dist>r)continue;
+    const f=1-dist/r;
+    const sx=Math.round(xx-dx*f),sy=Math.round(yy-dy*f);
+    if(sx<0||sy<0||sx>=S.docW||sy>=S.docH)continue;
+    const o=(yy*S.docW+xx)*4,so=(sy*S.docW+sx)*4;
+    out.data[o]=src.data[so];out.data[o+1]=src.data[so+1];
+    out.data[o+2]=src.data[so+2];out.data[o+3]=src.data[so+3]}
+  x.putImageData(out,0,0);last=p;render()};
+ const down=e=>{last=docPos(e);view.addEventListener("pointermove",move)};
+ const up=()=>{view.removeEventListener("pointermove",move);
+  view.removeEventListener("pointerdown",down);
+  view.removeEventListener("pointerup",up);
+  snapshot("液化");renderLayers();toast("液化完成")};
+ view.addEventListener("pointerdown",down);
+ view.addEventListener("pointerup",up)}
+/* ===== 文件：导出/打印/批处理/画板 ===== */
+function gifEncode(frames,w,h,delayCs){const bytes=[];
+ const push=(...a)=>a.forEach(v=>bytes.push(v&255));
+ const str=s=>{for(const ch of s)push(ch.charCodeAt(0))};
+ str("GIF89a");push(w&255,w>>8,h&255,h>>8,0xF7,0,0);
+ for(let i=0;i<256;i++){const r=(i>>5)*36,g=((i>>2)&7)*36,b=(i&3)*85;push(r,g,b)}
+ push(0x21,0xFF,11);str("NETSCAPE2.0");push(3,1,0,0,0);
+ frames.forEach(frame=>{
+  push(0x21,0xF9,4,0,delayCs&255,delayCs>>8,0,0);
+  push(0x2C,0,0,0,0,w&255,w>>8,h&255,h>>8,0);
+  const idx=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++){const o=i*4;
+   idx[i]=((frame[o]>>5)<<5)|((frame[o+1]>>5)<<2)|(frame[o+2]>>6)}
+  push(8);
+  /* LZW */
+  const out=[];let codeSize=9,nextCode=258;
+  let dict=new Map();const resetDict=()=>{dict=new Map();
+   for(let i=0;i<256;i++)dict.set(String(i),i);nextCode=258;codeSize=9};
+  resetDict();
+  let bitBuf=0,bitCnt=0;const emit=code=>{bitBuf|=code<<bitCnt;bitCnt+=codeSize;
+   while(bitCnt>=8){out.push(bitBuf&255);bitBuf>>=8;bitCnt-=8}};
+  emit(256);
+  let cur=[idx[0]];
+  for(let i=1;i<idx.length;i++){const k=idx[i],joined=cur.concat(k),key=joined.join(",");
+   if(dict.has(key)){cur=joined}
+   else{emit(dict.get(cur.join(",")));
+    if(nextCode<4096){dict.set(key,nextCode++);
+     if(nextCode>(1<<codeSize)&&codeSize<12)codeSize++}
+    else{emit(256);resetDict()}
+    cur=[k]}}
+  emit(dict.get(cur.join(",")));emit(257);
+  if(bitCnt>0)out.push(bitBuf&255);
+  for(let i=0;i<out.length;i+=255){const chunk=out.slice(i,i+255);
+   push(chunk.length,...chunk)}
+  push(0)});
+ push(0x3B);
+ return new Uint8Array(bytes)}
+function exportGIF(animated){const comp=compositeCanvas();
+ let frames;
+ if(animated){frames=S.layers.filter(l=>!l.isGroup&&l.visible).map(l=>{
+   const c=mkCanvas(S.docW,S.docH),x=c.getContext("2d");
+   x.fillStyle="#ffffff";x.fillRect(0,0,S.docW,S.docH);
+   x.drawImage(l.canvas,l.x,l.y);
+   return x.getImageData(0,0,S.docW,S.docH).data});
+  if(frames.length<2){toast("帧动画需要至少 2 个可见图层（每层一帧）");return}}
+ else frames=[comp.getContext("2d").getImageData(0,0,S.docW,S.docH).data];
+ const bytes=gifEncode(frames,S.docW,S.docH,50);
+ downloadBlob(new Blob([bytes],{type:"image/gif"}),
+  S.docName+(animated?"-帧动画":"")+".gif");
+ toast(animated?"已导出帧动画 GIF（"+frames.length+" 帧）":"已导出 GIF")}
+function exportTIFF(){const comp=compositeCanvas();
+ const d=comp.getContext("2d").getImageData(0,0,S.docW,S.docH).data;
+ const w=S.docW,h=S.docH,headerSize=8,ifdOffset=8+ w*h*3;
+ const buf=new ArrayBuffer(ifdOffset+2+12*12+4+6),dv=new DataView(buf);
+ const u8=new Uint8Array(buf);
+ u8[0]=0x49;u8[1]=0x49;dv.setUint16(2,42,true);dv.setUint32(4,ifdOffset,true);
+ for(let i=0;i<w*h;i++){u8[8+i*3]=d[i*4];u8[8+i*3+1]=d[i*4+1];u8[8+i*3+2]=d[i*4+2]}
+ const entries=[[256,4,1,w],[257,4,1,h],[258,3,3,ifdOffset+2+12*12+4],
+  [259,3,1,1],[262,3,1,2],[273,4,1,8],[277,3,1,3],[278,4,1,h],
+  [279,4,1,w*h*3],[284,3,1,1],[296,3,1,2],[282,5,1,0]];
+ dv.setUint16(ifdOffset,entries.length,true);
+ entries.forEach((e,i)=>{const o=ifdOffset+2+i*12;
+  dv.setUint16(o,e[0],true);dv.setUint16(o+2,e[1],true);
+  dv.setUint32(o+4,e[2],true);dv.setUint32(o+8,e[3],true)});
+ const bitsOff=ifdOffset+2+12*12+4;
+ dv.setUint16(bitsOff,8,true);dv.setUint16(bitsOff+2,8,true);dv.setUint16(bitsOff+4,8,true);
+ downloadBlob(new Blob([buf],{type:"image/tiff"}),S.docName+".tif");
+ toast("已导出 TIFF（无压缩 RGB）")}
+function exportPDF(){const comp=compositeCanvas();
+ const jpg=comp.toDataURL("image/jpeg",.92);
+ const bin=atob(jpg.split(",")[1]);
+ const imgBytes=new Uint8Array(bin.length);
+ for(let i=0;i<bin.length;i++)imgBytes[i]=bin.charCodeAt(i);
+ const objs=[];const enc=new TextEncoder();
+ const head=enc.encode("%PDF-1.4\n");
+ const o1=enc.encode("1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n");
+ const o2=enc.encode("2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n");
+ const o3=enc.encode(`3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${S.docW} ${S.docH}]/Resources<</XObject<</Im1 4 0 R>>>>/Contents 5 0 R>>endobj\n`);
+ const o4head=enc.encode(`4 0 obj<</Type/XObject/Subtype/Image/Width ${S.docW}/Height ${S.docH}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${imgBytes.length}>>stream\n`);
+ const o4tail=enc.encode("\nendstream endobj\n");
+ const content=`q ${S.docW} 0 0 ${S.docH} 0 0 cm /Im1 Do Q`;
+ const o5=enc.encode(`5 0 obj<</Length ${content.length}>>stream\n${content}\nendstream endobj\n`);
+ const parts=[head,o1,o2,o3,o4head,imgBytes,o4tail,o5];
+ let offset=0;const offsets=[];
+ parts.forEach((p,i)=>{if(i>0&&i<6)offsets.push(offset);offset+=p.length});
+ let xref=`xref\n0 6\n0000000000 65535 f \n`;
+ offsets.forEach(o=>xref+=String(o).padStart(10,"0")+" 00000 n \n");
+ const tail=enc.encode(xref+`trailer<</Size 6/Root 1 0 R>>\nstartxref\n${offset}\n%%EOF`);
+ downloadBlob(new Blob([...parts,tail],{type:"application/pdf"}),S.docName+".pdf");
+ toast("已导出 PDF")}
+function printDoc(){const comp=compositeCanvas();
+ const w=window.open("","_blank");
+ if(!w){toast("浏览器拦截了打印窗口");return}
+ w.document.write(`<title>${S.docName}</title><img src="${comp.toDataURL()}" style="max-width:100%" onload="window.print()">`);
+ w.document.close()}
+function closeDoc(){if(!confirm("关闭当前文档？未保存内容将丢失"))return;
+ S.docW=1024;S.docH=768;S.docName="未命名";S.layers=[];S.history=[];S.histIdx=-1;
+ S.notes=[];S.samplers=[];S.slices=[];S.paths=[];S.artboards=[];deselect();
+ const bg=newLayer("背景","#ffffff");S.layers=[bg];S.active=bg.id;
+ snapshot("新建画布");fitZoom();renderLayers();toast("已关闭并新建空白文档")}
+function saveAsDialog(){const name=prompt("另存为文件名",S.docName);
+ if(!name)return;S.docName=name;saveImage("png");render()}
+function batchProcessDialog(){showModal(`<h2>批处理 / 图像处理器</h2>
+ <p style="color:var(--mut);margin-bottom:10px">选择多张图片，统一缩放并转换格式后逐个下载。</p>
+ <div class="fld"><label>最大宽度 px</label><input type="number" id="bpW" value="1200" style="width:100px"></div>
+ <div class="fld"><label>输出格式</label><select id="bpFmt"><option value="jpg">JPG</option><option value="png">PNG</option></select></div>
+ <div class="fld"><label>图片文件</label><input type="file" id="bpFiles" accept="image/*" multiple></div>
+ <div class="btns"><button onclick="closeModal()">取消</button>
+ <button id="bpOk" class="on">开始批处理</button></div>`);
+ $("bpOk").onclick=()=>{const files=[...$("bpFiles").files];
+  if(!files.length){toast("先选择图片");return}
+  const maxW=+$("bpW").value||1200,fmt=$("bpFmt").value;closeModal();
+  files.forEach((file,i)=>{const img=new Image();
+   img.onload=()=>{const sc=Math.min(1,maxW/img.width);
+    const c=mkCanvas(Math.round(img.width*sc),Math.round(img.height*sc));
+    const x=c.getContext("2d");
+    if(fmt==="jpg"){x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height)}
+    x.drawImage(img,0,0,c.width,c.height);
+    setTimeout(()=>c.toBlob(b=>downloadBlob(b,
+     file.name.replace(/\.[^.]+$/,"")+"-处理."+fmt),
+     fmt==="jpg"?"image/jpeg":"image/png"),i*400)};
+   img.src=URL.createObjectURL(file)});
+  toast("批处理 "+files.length+" 张图片")}}
+function artboardDialog(){showModal(`<h2>画板</h2>
+ <p style="color:var(--mut);margin-bottom:10px">在当前画布上添加画板区域（已有 ${S.artboards.length} 个），可逐个导出。</p>
+ <div class="fld"><label>名称</label><input id="abName" value="画板${S.artboards.length+1}" style="flex:1"></div>
+ <div class="fld"><label>宽 × 高</label><input type="number" id="abW" value="400" style="width:90px"> × <input type="number" id="abH" value="300" style="width:90px"></div>
+ <div class="btns"><button id="abExport">导出全部画板</button>
+ <button id="abClear">清除画板</button><button onclick="closeModal()">取消</button>
+ <button id="abOk" class="on">添加画板</button></div>`);
+ $("abOk").onclick=()=>{const w=Math.min(S.docW,+$("abW").value||400);
+  const h=Math.min(S.docH,+$("abH").value||300);
+  S.artboards.push({name:$("abName").value||"画板",
+   x:Math.max(0,(S.docW-w)/2),y:Math.max(0,(S.docH-h)/2),w,h});
+  closeModal();render();toast("已添加画板")};
+ $("abClear").onclick=()=>{S.artboards=[];closeModal();render()};
+ $("abExport").onclick=()=>{if(!S.artboards.length){toast("先添加画板");return}
+  const comp=compositeCanvas();
+  S.artboards.forEach((ab,i)=>{const c=mkCanvas(ab.w,ab.h);
+   c.getContext("2d").drawImage(comp,ab.x,ab.y,ab.w,ab.h,0,0,ab.w,ab.h);
+   setTimeout(()=>c.toBlob(b=>downloadBlob(b,ab.name+".png")),i*300)});
+  closeModal();toast("已导出 "+S.artboards.length+" 个画板")}}
+function formatSupportDialog(){showModal(`<h2>格式支持说明</h2>
+ <table><tr><th>格式</th><th>打开</th><th>导出</th></tr>
+ ${[["PSD","✓ 图层/组/智能标识","✓"],["PSB","✗ 大型文档格式，浏览器内存限制","✗"],
+ ["JPG/PNG/WebP","✓","✓"],["GIF","✓ 首帧","✓ 含帧动画"],
+ ["TIFF","△ 浏览器原生支持有限","✓ 无压缩"],
+ ["PDF","✗ 需 PDF 渲染引擎，后续分期","✓"],
+ ["RAW","✗ 相机原始格式需解码库，后续分期","✗"]]
+ .map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("")}</table>
+ <div class="btns"><button onclick="closeModal()">关闭</button></div>`)}
+/* ===== 选择并遮住 / 存储载入选区 ===== */
+function selectAndMaskDialog(){if(!ensureSelMask()){toast("先建立选区");return}
+ showModal(`<h2>选择并遮住 / 调整边缘</h2>
+ <div class="fld"><label>羽化</label><input type="range" id="smFeather" min="0" max="50" value="0"><span class="val">0</span></div>
+ <div class="fld"><label>扩展/收缩</label><input type="range" id="smExpand" min="-20" max="20" value="0"><span class="val">0</span></div>
+ <div class="fld"><label>平滑</label><input type="range" id="smSmooth" min="0" max="20" value="0"><span class="val">0</span></div>
+ <div class="btns"><button onclick="closeModal()">取消</button>
+ <button id="smOk" class="on">应用</button></div>`);
+ ["smFeather","smExpand","smSmooth"].forEach(id=>{
+  $(id).oninput=e=>e.target.nextElementSibling.textContent=e.target.value});
+ $("smOk").onclick=()=>{const feather=+$("smFeather").value,
+   expand=+$("smExpand").value,smooth=+$("smSmooth").value;closeModal();
+  if(expand>0)S.selMask=dilateMask(S.selMask,S.docW,S.docH,expand);
+  if(expand<0)S.selMask=erodeMask(S.selMask,S.docW,S.docH,-expand);
+  let alpha=new Uint8Array(S.docW*S.docH);
+  for(let i=0;i<alpha.length;i++)alpha[i]=S.selMask[i]?255:0;
+  if(smooth>0){alpha=featherMask(alpha,S.docW,S.docH,smooth);
+   for(let i=0;i<alpha.length;i++)alpha[i]=alpha[i]>127?255:0}
+  if(feather>0)alpha=featherMask(alpha,S.docW,S.docH,feather);
+  S.selAlpha=alpha;
+  for(let i=0;i<alpha.length;i++)S.selMask[i]=alpha[i]>127?1:0;
+  const bb=selBBoxFromMask();
+  if(bb)S.sel={type:"rect",x:bb.x,y:bb.y,w:bb.w,h:bb.h};
+  render();toast("已调整选区边缘")}}
+function storeSelection(){if(!ensureSelMask()){toast("先建立选区");return}
+ const name=prompt("存储选区名称","选区"+(Object.keys(S.storedSelections).length+1));
+ if(!name)return;
+ S.storedSelections[name]={mask:Array.from(S.selMask),
+  alpha:S.selAlpha?Array.from(S.selAlpha):null,w:S.docW,h:S.docH};
+ try{localStorage.setItem("xhxt_selections",JSON.stringify(
+  Object.fromEntries(Object.entries(S.storedSelections).map(([k,v])=>
+   [k,{...v,mask:btoa(String.fromCharCode(...v.mask.slice(0,60000)))}]))))}catch(e){}
+ toast("已存储选区「"+name+"」")}
+function loadSelection(){const names=Object.keys(S.storedSelections);
+ if(!names.length){toast("还没有存储的选区");return}
+ showModal(`<h2>载入选区</h2>`+names.map(n=>
+  `<div class="fld"><button data-loadsel="${n}" style="flex:1">${n}</button></div>`).join("")
+  +`<div class="btns"><button onclick="closeModal()">取消</button></div>`);
+ document.querySelectorAll("[data-loadsel]").forEach(b=>b.onclick=()=>{
+  const s=S.storedSelections[b.dataset.loadsel];closeModal();
+  if(s.w!==S.docW||s.h!==S.docH){toast("选区尺寸与当前文档不一致");return}
+  S.selMask=new Uint8Array(s.mask);
+  S.selAlpha=s.alpha?new Uint8Array(s.alpha):null;
+  const bb=selBBoxFromMask();
+  if(bb)S.sel={type:"rect",x:bb.x,y:bb.y,w:bb.w,h:bb.h};
+  render();toast("已载入选区「"+b.dataset.loadsel+"」")})}
+/* ===== 参考线 / 动作 ===== */
+function guidesDialog(){showModal(`<h2>参考线</h2>
+ <p style="color:var(--mut);margin-bottom:10px">已有垂直 ${S.guides.v.length} 条、水平 ${S.guides.h.length} 条。移动图层时自动吸附（视图菜单可开关）。</p>
+ <div class="fld"><label>垂直参考线 X</label><input type="number" id="gdV" value="${Math.round(S.docW/2)}" style="width:100px"><button id="gdVAdd">添加</button></div>
+ <div class="fld"><label>水平参考线 Y</label><input type="number" id="gdH" value="${Math.round(S.docH/2)}" style="width:100px"><button id="gdHAdd">添加</button></div>
+ <div class="btns"><button id="gdClear">清除全部</button>
+ <button onclick="closeModal()">关闭</button></div>`);
+ $("gdVAdd").onclick=()=>{S.guides.v.push(+$("gdV").value||0);render();toast("已添加垂直参考线")};
+ $("gdHAdd").onclick=()=>{S.guides.h.push(+$("gdH").value||0);render();toast("已添加水平参考线")};
+ $("gdClear").onclick=()=>{S.guides={v:[],h:[]};render();toast("已清除参考线")}}
+function toggleActionRecord(){if(S.actionRec){const rec=S.actionRec;S.actionRec=null;
+  try{localStorage.setItem("xhxt_action",JSON.stringify(rec))}catch(e){}
+  toast("动作录制完成："+rec.length+" 步（"+rec.join("→")+"）")}
+ else{S.actionRec=[];toast("开始录制动作：执行的操作将被记录，再点一次停止")}}
+function replayAction(){let rec=S.actionRec;
+ if(!rec){try{rec=JSON.parse(localStorage.getItem("xhxt_action")||"null")}catch(e){}}
+ if(!rec||!rec.length){toast("先录制动作（视图菜单）");return}
+ const map={"黑白":ADJUST.bw,"反相":ADJUST.invert,"自动色调":ADJUST2.autoTone,
+  "自动对比度":ADJUST2.autoContrast,"自动颜色":ADJUST2.autoColor,
+  "锐化":FILTERS.sharpen,"浮雕":FILTERS.emboss,"油画":FILTERS.oil,"素描":FILTERS.sketch,
+  "新建图层":addLayer,"复制图层":dupLayer,"向下合并图层":mergeDown,
+  "合并可见图层":mergeVisible,"拼合图像":flatten};
+ let done=0,skip=0;
+ rec.forEach(label=>{const fn=Object.entries(map).find(([k])=>label.includes(k));
+  if(fn){fn[1]();done++}else skip++});
+ toast("动作回放：执行 "+done+" 步，跳过 "+skip+" 步（带参数对话框的步骤需手动）")}
+function roadmapDialog(){showModal(`<h2>后续分期清单（诚实说明）</h2>
+ <p style="color:var(--mut);line-height:1.9">
+ 本期 v1.0.2 已落地清单中可快速实现的大部分。以下需要大型引擎/模型，后续分期：
+ PSB 大型文档、PDF 打开、RAW 解码（需解码库）；对象选择/选择主体 AI 模型（现为颜色区域算法）；
+ 内容感知填充 AI（现为扩散填充）；消失点透视克隆；3D/视频时间轴完整编辑（现为图层帧动画 GIF）；
+ 变量数据组与完整脚本引擎（现为动作录制回放+批处理）；CMYK/Lab 完整通道编辑（现为预览转换）；
+ 链接智能对象外部文件同步（现为嵌入智能对象）。
+ 不做假按钮：以上功能在实现前不会出现在界面上冒充可用。</p>
+ <div class="btns"><button onclick="closeModal()">关闭</button></div>`)}
+/* ===== 文字变形/沿路径（覆盖 textPlace） ===== */
+function textPlace(p,vertical,maskMode){const l=activeLayer();if(!l||l.isGroup)return;
+ const content=S.textOpts.content||"文字",size=S.textOpts.size;
+ const spacing=S.textOpts.spacing||0;
+ if(!maskMode&&S.textOpts.warp==="path"){
+  const path=S.paths[S.activePath];
+  if(!path){toast("先用钢笔工具创建路径再沿路径排字");return}
+  const poly=pathPolygon(path.points,path.closed,40);
+  const x=layerCtx(l);x.font=`bold ${size}px "${S.textOpts.font}"`;
+  x.textBaseline="middle";x.fillStyle=S.fg;
+  let dist=0,idx=0;
+  const cum=[0];for(let i=1;i<poly.length;i++)
+   cum.push(cum[i-1]+Math.hypot(poly[i].x-poly[i-1].x,poly[i].y-poly[i-1].y));
+  for(const ch of content){const w=x.measureText(ch).width+spacing;
+   while(idx<cum.length-1&&cum[idx]<dist)idx++;
+   if(idx>=poly.length)break;
+   const a=poly[Math.max(0,idx-1)],b=poly[idx];
+   const ang=Math.atan2(b.y-a.y,b.x-a.x);
+   x.save();x.translate(b.x,b.y);x.rotate(ang);x.fillText(ch,0,0);x.restore();
+   dist+=w}
+  x.restore();snapshot("文字沿路径");render();renderLayers();return}
+ if(maskMode||vertical||S.textOpts.warp==="none"){
+  const x=maskMode?null:layerCtx(l);
+  const target=maskMode?mkCanvas(S.docW,S.docH):null;
+  const ctx=maskMode?target.getContext("2d"):x;
+  ctx.font=`bold ${size}px "${S.textOpts.font}"`;ctx.textBaseline="top";
+  ctx.fillStyle=maskMode?"#ffffff":S.fg;
+  const lines=content.split("\n");
+  const lineH=size*(S.textOpts.lineHeight||1.2);
+  const drawLine=(line,baseY)=>{
+   let total=0;for(const ch of line)total+=ctx.measureText(ch).width+spacing;
+   let cx=p.x;
+   if(S.textOpts.align==="center")cx=p.x-total/2;
+   if(S.textOpts.align==="right")cx=p.x-total;
+   for(const ch of line){
+    if(S.textOpts.stroke>0&&!maskMode){ctx.lineWidth=S.textOpts.stroke;
+     ctx.strokeStyle=S.textOpts.strokeColor;ctx.lineJoin="round";
+     ctx.strokeText(ch,cx,baseY)}
+    ctx.fillText(ch,cx,baseY);
+    cx+=ctx.measureText(ch).width+spacing}};
+  if(vertical){let cy=p.y;
+   for(const ch of content.replace(/\n/g,"")){ctx.fillText(ch,p.x,cy);cy+=lineH}}
+  else lines.forEach((line,i)=>drawLine(line,p.y+i*lineH));
+  if(maskMode){const d=ctx.getImageData(0,0,S.docW,S.docH).data;
+   S.selAlpha=new Uint8Array(S.docW*S.docH);S.selMask=new Uint8Array(S.docW*S.docH);
+   let count=0;for(let i=0;i<S.selMask.length;i++){
+    S.selAlpha[i]=d[i*4+3];S.selMask[i]=d[i*4+3]>127?1:0;
+    if(S.selMask[i])count++}
+   const bb=selBBoxFromMask();
+   if(bb)S.sel={type:"rect",x:bb.x,y:bb.y,w:bb.w,h:bb.h};
+   toast("文字蒙版选区 "+count+" 像素");render();return}
+  x.restore();snapshot(vertical?"直排文字":"横排文字");render();renderLayers();return}
+ /* 拱形/波浪变形 */
+ const x=layerCtx(l);x.font=`bold ${size}px "${S.textOpts.font}"`;
+ x.textBaseline="middle";x.fillStyle=S.fg;
+ let total=0;for(const ch of content)total+=x.measureText(ch).width+spacing;
+ let cx=p.x-total/2;
+ for(const ch of content){const w=x.measureText(ch).width;
+  const t=(cx-p.x+total/2)/Math.max(1,total);
+  let dy=0,ang=0;
+  if(S.textOpts.warp==="arc"){dy=-Math.sin(t*Math.PI)*size*.9;
+   ang=Math.cos(t*Math.PI)*-.5}
+  else{dy=Math.sin(t*Math.PI*3)*size*.35;ang=Math.cos(t*Math.PI*3)*.35}
+  x.save();x.translate(cx+w/2,p.y+dy);x.rotate(ang);
+  x.fillText(ch,-w/2,0);x.restore();cx+=w+spacing}
+ x.restore();snapshot("变形文字");render();renderLayers()}
 /* ===== 菜单 ===== */
 const MENUS=[
- ["文件",[["新建…","Ctrl+N",newDocDialog],["打开…（图片/PSD）","Ctrl+O",()=>$("fileInput").click()],null,
+ ["文件",[["新建…","Ctrl+N",newDocDialog],["打开…（图片/PSD）","Ctrl+O",()=>$("fileInput").click()],
+  ["关闭文档","",closeDoc],null,
   ["保存 PNG","Ctrl+S",()=>saveImage("png")],["保存 JPG","Ctrl+Shift+S",()=>saveImage("jpg")],
-  ["导出 PSD（图层）","",exportPSD],null,["一键分享","",shareDialog],["扫码打开","",scanDialog]]],
+  ["另存为…","",saveAsDialog],["快速导出 PNG","",()=>saveImage("png")],
+  ["导出 GIF","",()=>exportGIF(false)],["导出帧动画 GIF（图层为帧）","",()=>exportGIF(true)],
+  ["导出 TIFF","",exportTIFF],["导出 PDF","",exportPDF],["打印…","",printDoc],null,
+  ["批处理 / 图像处理器…","",batchProcessDialog],["画板…","",artboardDialog],
+  ["格式支持说明","",formatSupportDialog],null,
+  ["导出 PSD（图层）","",exportPSD],["置入智能对象…","",()=>pickImageFile(placeSmart)],null,
+  ["一键分享","",shareDialog],["扫码打开","",scanDialog]]],
  ["编辑",[["撤销","Ctrl+Z",undo],["重做","Ctrl+Y",redo],null,
+  ["剪切选区","Ctrl+X",cutSelection],["拷贝选区","Ctrl+C",copySelection],
+  ["粘贴为新图层","Ctrl+V",pasteSelection],null,
   ["填充前景色","Alt+Delete",()=>fillSelection(S.fg)],["填充背景色","Ctrl+Delete",()=>fillSelection(S.bg)],
   ["删除选区内容","Delete",deleteSelection],null,["自定义快捷键管理","",customKeysDialog]]],
  ["图像",[["图像大小…","",imageSizeDialog],null,
   ["亮度/对比度…","",ADJUST.bc],["色阶…","Ctrl+L",ADJUST.levels],["曲线…","Ctrl+M",ADJUST.curve],
   ["色相/饱和度…","Ctrl+U",ADJUST.hsl],["黑白","Ctrl+Shift+U",ADJUST.bw],
   ["反相","Ctrl+I",ADJUST.invert],["色调分离…","",ADJUST.posterize],null,
+  ["自然饱和度…","",ADJUST2.vibrance],["色彩平衡…","",ADJUST2.colorBalance],
+  ["照片滤镜…","",ADJUST2.photoFilter],["通道混合器…","",ADJUST2.channelMixer],
+  ["可选颜色…","",ADJUST2.selectiveColor],["渐变映射","",ADJUST2.gradientMap],
+  ["阈值…","",ADJUST2.threshold],null,
+  ["自动色调","",ADJUST2.autoTone],["自动对比度","",ADJUST2.autoContrast],
+  ["自动颜色","",ADJUST2.autoColor],["Camera Raw…","",ADJUST2.cameraRaw],null,
+  ["模式：灰度","",ADJUST2.modeGray],["模式：CMYK 预览","",ADJUST2.modeCMYK],
+  ["模式：Lab 明度预览","",ADJUST2.modeLab],["模式：索引颜色","",ADJUST2.modeIndexed],null,
   ["水平翻转","",()=>transformDoc("flipH")],["垂直翻转","",()=>transformDoc("flipV")],
   ["旋转 90°","",()=>transformDoc("rot90")],["旋转 180°","",()=>transformDoc("rot180")],["旋转 -90°","",()=>transformDoc("rot270")]]],
  ["图层",[["新建图层","Ctrl+Shift+N",addLayer],["复制图层","Ctrl+J",dupLayer],
-  ["删除图层","",delLayer],["上移一层","",()=>moveLayer(1)],["下移一层","",()=>moveLayer(-1)],
-  ["向下合并","Ctrl+E",mergeDown],["拼合图像","",flatten]]],
- ["选择",[["自由套索","L",()=>{S.lassoMode="free";setTool("lasso")}],
-  ["多边形套索","Shift+L",()=>{S.lassoMode="poly";setTool("lasso")}],
-  ["磁性套索","Shift+L",()=>{S.lassoMode="magnetic";setTool("lasso")}],null,
+  ["删除图层","",delLayer],null,
+  ["上移一层","Ctrl+]",()=>moveLayer(1)],["下移一层","Ctrl+[",()=>moveLayer(-1)],
+  ["置顶","",()=>moveLayerEdge(true)],["置底","",()=>moveLayerEdge(false)],null,
+  ["新建图层组","",newGroup],["编组","Ctrl+G",groupActive],
+  ["取消编组","Ctrl+Shift+G",ungroup],["合并图层组","",mergeGroup],null,
+  ["转换为智能对象","",convertToSmart],["置入智能对象…","",()=>pickImageFile(placeSmart)],
+  ["栅格化智能对象","",()=>rasterizeSmart()],null,
+  ["添加图层蒙版","",addLayerMask],["删除图层蒙版","",deleteLayerMask],
+  ["蒙版渐变羽化…","",maskGradientFeatherDialog],null,
+  ["链接/取消链接图层","",toggleLink],["创建/释放剪贴蒙版","",toggleClip],
+  ["矢量蒙版（用当前路径）","",vectorMaskFromPath],
+  ["新建填充图层","",addFillLayer],
+  ["调整图层：亮度对比度","",()=>addAdjustmentLayer("bc")],
+  ["调整图层：色阶","",()=>addAdjustmentLayer("levels")],
+  ["调整图层：色相饱和度","",()=>addAdjustmentLayer("hsl")],
+  ["调整图层：黑白","",()=>addAdjustmentLayer("bw")],
+  ["调整图层：反相","",()=>addAdjustmentLayer("invert")],
+  ["图层样式…","",layerStyleDialog],["智能滤镜…","",smartFilterDialog],
+  ["锁定/解锁图层","",toggleLock],
+  ["对齐：左/中/右","",()=>{alignLayers("left")}],
+  ["对齐：水平居中","",()=>alignLayers("centerH")],
+  ["对齐：顶/垂直居中","",()=>alignLayers("centerV")],
+  ["分布链接图层（水平）","",()=>distributeLayers(true)],null,
+  ["向下合并","Ctrl+E",mergeDown],["合并可见图层","Ctrl+Shift+E",mergeVisible],
+  ["拼合图像","",flatten]]],
+ ["选择",[["自由套索","L",()=>setTool("lassoFree")],
+  ["多边形套索","Shift+L",()=>setTool("lassoPoly")],
+  ["磁性套索","Shift+L",()=>setTool("lassoMag")],
+  ["对象选择","W",()=>setTool("objectSel")],
+  ["快速选择","Shift+W",()=>setTool("quickSel")],
+  ["魔棒","Shift+W",()=>setTool("wand")],null,
   ["全选","Ctrl+A",selectAll],["取消选择","Ctrl+D",deselect],
-  ["反选","Ctrl+Shift+I",invertSelection],["羽化选区…","",featherSelection]]],
- ["滤镜",[["高斯模糊…","",FILTERS.blur],["锐化","",FILTERS.sharpen],["浮雕","",FILTERS.emboss],
-  ["马赛克…","",FILTERS.mosaic],["油画","",FILTERS.oil],["素描","",FILTERS.sketch]]],
+  ["反选","Ctrl+Shift+I",invertSelection],["羽化选区…","",featherSelection],
+  ["扩展选区…","",()=>expandContractSelection(1)],
+  ["收缩选区…","",()=>expandContractSelection(-1)],
+  ["变换选区…","",transformSelectionDialog],
+  ["渐变羽化选区…","",selectionGradientFeatherDialog],
+  ["选择并遮住 / 调整边缘…","",selectAndMaskDialog],
+  ["存储选区…","",storeSelection],["载入选区…","",loadSelection]]],
+ ["滤镜",[["Camera Raw…","",ADJUST2.cameraRaw],["液化（拖动推移）","",startLiquify],
+  ["镜头校正…","",FILTERS2.lensCorrect],null,
+  ["高斯模糊…","",FILTERS.blur],["动感模糊…","",FILTERS2.motionBlur],
+  ["径向模糊","",FILTERS2.radialBlur],["表面模糊（磨皮）…","",FILTERS2.surfaceBlur],
+  ["磨皮祛痘","",FILTERS2.skinSmooth],null,
+  ["锐化","",FILTERS.sharpen],["添加杂色…","",FILTERS2.noiseAdd],
+  ["减少杂色","",FILTERS2.noiseReduce],null,
+  ["浮雕","",FILTERS.emboss],["查找边缘","",FILTERS2.findEdges],["风","",FILTERS2.wind],
+  ["马赛克…","",FILTERS.mosaic],["油画","",FILTERS.oil],["素描","",FILTERS.sketch],null,
+  ["波浪扭曲","",FILTERS2.wave],["旋转扭曲","",FILTERS2.twirl],
+  ["云彩渲染","",FILTERS2.clouds],["镜头光晕","",FILTERS2.lensFlare]]],
  ["视图",[["放大","Ctrl++",()=>setZoom(S.zoom*1.25)],["缩小","Ctrl+-",()=>setZoom(S.zoom/1.25)],
   ["适合屏幕","Ctrl+0",()=>fitZoom()],["实际像素 100%","Ctrl+1",()=>setZoom(1)],
+  ["标尺","",()=>{S.showRulers=!S.showRulers;render();toast(S.showRulers?"显示标尺":"隐藏标尺")}],
+  ["网格","",()=>{S.showGrid=!S.showGrid;render();toast(S.showGrid?"显示网格":"隐藏网格")}],
+  ["参考线…","",guidesDialog],
+  ["对齐参考线","",()=>{S.snapGuides=!S.snapGuides;toast(S.snapGuides?"已开启对齐参考线":"已关闭对齐参考线")}],
+  ["录制/停止动作","",toggleActionRecord],["回放动作","",replayAction],
   ["图层面板（手机）","",()=>$("right").classList.toggle("show")]]],
  ["帮助",[["使用帮助 / 快捷键表","F1",helpDialog],["联系作者 QQ 710013903","",contactAuthor],
-  ["一键分享","",shareDialog],["关于晓寒修图","",aboutDialog]]]];
+  ["一键分享","",shareDialog],["后续分期清单","",roadmapDialog],
+  ["关于晓寒修图","",aboutDialog]]]];
 function invertSelection(){const mask=new Uint8Array(S.docW*S.docH);
  if(S.selAlpha){const alpha=new Uint8Array(S.selAlpha.length);
   for(let i=0;i<alpha.length;i++){alpha[i]=255-S.selAlpha[i];mask[i]=alpha[i]>127?1:0}
@@ -901,8 +2873,9 @@ function buildMenus(){const bar=$("menubar");
  document.addEventListener("click",e=>{
   if(!e.target.closest("#menubar"))closeMenus()})}
 /* ===== 快捷键 ===== */
-const TOOL_KEYS={v:"move",m:"rectSel",l:"lasso",w:"wand",c:"crop",i:"eyedropper",b:"brush",e:"eraser",
- g:"bucket",s:"clone",r:"smudge",o:"dodge",t:"text",u:"shape",h:"hand",z:"zoom"};
+const TOOL_KEYS={};TOOL_GROUPS.forEach(g=>TOOL_KEYS[g.key.toLowerCase()]=g.key);
+function resolveToolKey(k){const g=TOOL_GROUPS.find(x=>x.key===TOOL_KEYS[k]);
+ return g?(S.groupSel[g.key]||g.tools[0][0]):null}
 let customKeys={};try{customKeys=JSON.parse(localStorage.getItem("xhxt_custom_keys")||"{}")}catch(e){}
 function saveCustomKeys(){try{localStorage.setItem("xhxt_custom_keys",JSON.stringify(customKeys))}catch(e){}}
 const ACTIONS={undo,redo,savePng:()=>saveImage("png"),saveJpg:()=>saveImage("jpg"),
@@ -916,9 +2889,12 @@ document.addEventListener("keydown",e=>{
  const key=e.key.toLowerCase();
  if(e.key===" "){spaceDown=true;e.preventDefault();return}
  if(e.key==="Enter"&&lassoDraft&&lassoDraft.mode!=="free"){closeLasso();e.preventDefault();return}
+ if(e.key==="Enter"&&penDraft){finishPenDraft("open");e.preventDefault();return}
  if(e.key==="Enter"&&pendingCrop){applyCrop(pendingCrop);pendingCrop=null;return}
  if(e.key==="Escape"){if(document.querySelector(".menu.open")){closeMenus();return}
   if(lassoDraft){cancelLasso();toast("已取消套索");return}
+  if(penDraft){finishPenDraft(false);toast("已取消路径");return}
+  if(perspQuad){perspQuad=null;buildOptions();render();return}
   pendingCrop=null;deselect();closeModal();render();return}
  if((key==="backspace")&&lassoDraft&&lassoDraft.mode!=="free"){
   lassoDraft.points.pop();
@@ -926,19 +2902,19 @@ document.addEventListener("keydown",e=>{
   e.preventDefault();return}
  if(e.altKey&&!e.ctrlKey&&!e.metaKey&&MENU_ALT[key]!==undefined){
   openMenu(MENU_ALT[key]);e.preventDefault();return}
- if(key==="l"&&e.shiftKey&&!e.ctrlKey&&!e.metaKey){
-  const modes=LASSO_MODES.map(m=>m[0]);
-  S.lassoMode=modes[(modes.indexOf(S.lassoMode)+1)%modes.length];
-  if(lassoDraft)cancelLasso();setTool("lasso");
-  toast("套索："+LASSO_MODES.find(m=>m[0]===S.lassoMode)[1]);e.preventDefault();return}
+ if(e.shiftKey&&!e.ctrlKey&&!e.metaKey&&TOOL_KEYS[key]){
+  cycleGroup(TOOL_KEYS[key]);e.preventDefault();return}
  if(customKeys[key]&&!e.ctrlKey&&!e.metaKey){const a=ACTIONS[customKeys[key]];
   if(a){a();e.preventDefault();return}
-  if(TOOL_KEYS[customKeys[key]]){setTool(TOOL_KEYS[customKeys[key]]);e.preventDefault();return}}
+  if(TOOL_KEYS[customKeys[key]]){selectGroup(TOOL_KEYS[customKeys[key]]);e.preventDefault();return}}
  if(e.ctrlKey||e.metaKey){
   const combo=(e.shiftKey?"shift+":"")+key;
   const map={"z":undo,"y":redo,"shift+z":redo,"s":()=>saveImage("png"),"shift+s":()=>saveImage("jpg"),
    "o":()=>$("fileInput").click(),"n":newDocDialog,"shift+n":addLayer,"j":dupLayer,"e":mergeDown,
    "a":selectAll,"d":deselect,"shift+i":invertSelection,"l":ADJUST.levels,"m":ADJUST.curve,
+   "g":groupActive,"shift+g":ungroup,"shift+e":mergeVisible,
+   "x":cutSelection,"c":copySelection,"v":pasteSelection,
+   "]":()=>moveLayer(1),"[":()=>moveLayer(-1),
    "u":ADJUST.hsl,"shift+u":ADJUST.bw,"i":ADJUST.invert,"0":()=>fitZoom(),"1":()=>setZoom(1),
    "=":()=>setZoom(S.zoom*1.25),"+":()=>setZoom(S.zoom*1.25),"-":()=>setZoom(S.zoom/1.25),
    "delete":()=>fillSelection(S.bg),"backspace":()=>fillSelection(S.bg)};
@@ -953,7 +2929,7 @@ document.addEventListener("keydown",e=>{
  if(key.startsWith("arrow")){const l=activeLayer();if(!l)return;const step=e.shiftKey?10:1;
   if(key==="arrowleft")l.x-=step;if(key==="arrowright")l.x+=step;
   if(key==="arrowup")l.y-=step;if(key==="arrowdown")l.y+=step;render();e.preventDefault();return}
- if(TOOL_KEYS[key])setTool(TOOL_KEYS[key])});
+ if(TOOL_KEYS[key])selectGroup(TOOL_KEYS[key])});
 document.addEventListener("keyup",e=>{if(e.key===" ")spaceDown=false});
 /* 双右击自定义快捷键 */
 let lastRightClick={el:null,t:0};
@@ -966,7 +2942,7 @@ document.addEventListener("contextmenu",e=>{
 function customKeyFor(btn){const label=(btn.title||btn.textContent||"").trim();
  showModal(`<h2>自定义快捷键</h2><p style="color:var(--mut);margin-bottom:10px">为「${label}」绑定一个按键（单个字母/数字），按下后执行对应工具或动作。</p>
  <div class="fld"><label>绑定到动作</label><select id="ckAction" style="flex:1">
- ${Object.keys(TOOL_KEYS).map(k=>`<option value="${k}">工具：${(TOOLS.find(t=>t[0]===TOOL_KEYS[k])||[])[2]}</option>`).join("")}
+ ${Object.keys(TOOL_KEYS).map(k=>`<option value="${k}">工具组：${TOOL_GROUPS.find(g=>g.key===TOOL_KEYS[k]).tools.map(t=>t[2]).join("/")}</option>`).join("")}
  ${Object.keys(ACTIONS).map(k=>`<option value="${k}">动作：${k}</option>`).join("")}</select></div>
  <div class="fld"><label>按键</label><input id="ckKey" maxlength="1" placeholder="如 q" style="width:80px"></div>
  <div class="btns"><button onclick="closeModal()">取消</button><button id="ckOk" class="on">绑定</button></div>`);
@@ -990,13 +2966,16 @@ function helpDialog(){showModal(`<h2>晓寒修图 使用帮助</h2>
  <p style="margin:8px 0;color:var(--mut)">打开图片：文件菜单 / 拖拽 / 粘贴（Ctrl+V），支持 PNG/JPG/WebP 与 PSD（图层/透明度/混合模式；智能对象、调整图层、图层样式等复杂效果仅保留像素层）。导出 PSD 为基础图层结构。</p>
  <h3 style="margin:12px 0 6px">快捷键表（PS 同款）</h3>
  <table><tr><th>按键</th><th>功能</th><th>按键</th><th>功能</th></tr>
- ${[["V","移动"],["M","矩形选框"],["L","套索（Shift+L 切换三种）"],["W","魔棒"],["C","裁剪"],["I","吸管取色"],["B","画笔"],["E","橡皮擦"],["G","油漆桶/渐变"],["S","仿制图章"],["R","涂抹"],["O","减淡/加深"],["T","文字"],["U","形状"],["H","抓手"],["Z","缩放"],["X","交换前景/背景"],["D","默认黑白"],["[ ]","画笔大小"],["空格","临时抓手"]]
- .reduce((acc,r,i,arr)=>i%2?acc:acc+`<tr><td><kbd>${r[0]}</kbd></td><td>${r[1]}</td><td>${arr[i+1]?`<kbd>${arr[i+1][0]}</kbd>`:""}</td><td>${arr[i+1]?arr[i+1][1]:""}</td></tr>`,"")}
+ ${TOOL_GROUPS.map(g=>[g.key+(g.tools.length>1?" / Shift+"+g.key:""),g.tools.map(t=>t[2].replace("工具","")).join("、")])
+  .concat([["X","交换前景/背景"],["D","默认黑白"],["[ ]","画笔大小"],["空格","临时抓手"]]) .reduce((acc,r,i,arr)=>i%2?acc:acc+`<tr><td><kbd>${r[0]}</kbd></td><td>${r[1]}</td><td>${arr[i+1]?`<kbd>${arr[i+1][0]}</kbd>`:""}</td><td>${arr[i+1]?arr[i+1][1]:""}</td></tr>`,"")}
  </table>
  <table style="margin-top:10px"><tr><th>组合键</th><th>功能</th></tr>
- ${[["Ctrl+Z / Ctrl+Y","撤销 / 重做"],["Ctrl+S / Ctrl+Shift+S","保存 PNG / JPG"],["Ctrl+O / Ctrl+N","打开 / 新建"],["Ctrl+Shift+N","新建图层"],["Ctrl+J","复制图层"],["Ctrl+E","向下合并"],["Ctrl+A / Ctrl+D","全选 / 取消选择"],["Ctrl+Shift+I","反选"],["Ctrl+L / Ctrl+M / Ctrl+U","色阶 / 曲线 / 色相饱和度"],["Ctrl+I / Ctrl+Shift+U","反相 / 黑白"],["Ctrl+0 / Ctrl+1","适合屏幕 / 100%"],["Ctrl++ / Ctrl+-","放大 / 缩小"],["Alt+Delete","填充前景色"],["Ctrl+Delete","填充背景色"],["Delete","删除选区内容"],["方向键","微移图层（Shift=10px）"],["F1","帮助"],["Esc","取消套索/菜单/选区"],["Enter","闭合多边形/磁性套索"],["Alt+F 等","打开顶部菜单"]]
+ ${[["Ctrl+Z / Ctrl+Y","撤销 / 重做"],["Ctrl+S / Ctrl+Shift+S","保存 PNG / JPG"],["Ctrl+O / Ctrl+N","打开 / 新建"],["Ctrl+Shift+N","新建图层"],["Ctrl+J","复制图层"],["Ctrl+E / Ctrl+Shift+E","向下合并 / 合并可见"],["Ctrl+G / Ctrl+Shift+G","编组 / 取消编组"],["Ctrl+X / Ctrl+C / Ctrl+V","剪切 / 拷贝 / 粘贴选区"],["Ctrl+] / Ctrl+[","上移 / 下移图层"],["Ctrl+A / Ctrl+D","全选 / 取消选择"],["Ctrl+Shift+I","反选"],["Ctrl+L / Ctrl+M / Ctrl+U","色阶 / 曲线 / 色相饱和度"],["Ctrl+I / Ctrl+Shift+U","反相 / 黑白"],["Ctrl+0 / Ctrl+1","适合屏幕 / 100%"],["Ctrl++ / Ctrl+-","放大 / 缩小"],["Alt+Delete","填充前景色"],["Ctrl+Delete","填充背景色"],["Delete","删除选区内容"],["方向键","微移图层（Shift=10px）"],["F1","帮助"],["Esc","取消套索/菜单/选区"],["Enter","闭合多边形/磁性套索"],["Alt+F 等","打开顶部菜单"]]
  .map(r=>`<tr><td><kbd>${r[0]}</kbd></td><td>${r[1]}</td></tr>`).join("")}
  </table>
+ <p style="margin:10px 0;color:var(--mut)">工具栏按 PS 分组：长按或右击工具图标弹出子工具菜单，Shift+字母循环组内工具。对象选择/快速选择为本地颜色区域算法；污点修复/内容感知移动为周围像素扩散填充，非 PS 的 AI 模型，复杂背景效果有限。</p>
+ <p style="margin:10px 0;color:var(--mut)">图层：上移/下移/置顶/置底按钮或拖拽排序（Ctrl+]/Ctrl+[ 上下移）；向下合并 Ctrl+E、合并可见 Ctrl+Shift+E、拼合图像。图层组：新建组后把图层拖到组上入组、拖到面板空白处移出，组可展开折叠、调可见/透明度/混合、整体移动、合并组；Ctrl+G 编组、Ctrl+Shift+G 取消编组。智能对象：图层面板「转智能/置入智能」，双击智能图层编辑内容（缩放/旋转从原始内容重渲染不损画质、替换内容、导出内容），栅格化后可直接绘画；PSD 导出以「组名/图层」「（智能对象）」名称标识，导入按名称恢复组与智能标识（非 PSD 原生结构）。</p>
+ <p style="margin:10px 0;color:var(--mut)">选区：所有选区工具统一蚂蚁线流动边框。选区可填充 Alt+Delete、删除 Delete、反选 Ctrl+Shift+I、羽化/扩展/收缩/变换（选择菜单）、剪切 Ctrl+X、拷贝 Ctrl+C、粘贴 Ctrl+V（粘贴为新图层）；移动工具 Alt+拖动选区内移动选区内容，选框工具拖动选区内移动选区框。</p>
  <p style="margin:10px 0;color:var(--mut)">套索工具（L）：自由套索拖动勾选松开闭合；多边形套索点击定点、双击/回车闭合、退格删点；磁性套索点击起点后沿边缘移动自动吸附。Shift+L 切换三种。选项栏可设羽化、消除锯齿；选区可填充（Alt+Delete）、删除（Delete）、反选（Ctrl+Shift+I），选择菜单可羽化选区。顶部菜单可点击展开，也可 Alt+F/E/I/L/S/T/V/H 打开，Esc 或点击外部关闭。</p>
  <p style="margin:10px 0;color:var(--mut)">自定义快捷键：右击任意按钮 2 下绑定按键，编辑菜单可管理。仿制图章先 Alt+点击取样。手机端：底部按钮上下滑、图层面板、扫码打开链接。</p>
  </div><div class="btns"><button onclick="closeModal()">关闭</button></div>`);
@@ -1004,7 +2983,7 @@ function helpDialog(){showModal(`<h2>晓寒修图 使用帮助</h2>
   document.querySelectorAll("#helpBody tr,#helpBody p").forEach(el=>{
    el.style.display=!q||el.textContent.includes(q)?"":"none"})}}
 function aboutDialog(){showModal(`<h2>关于晓寒修图</h2>
- <p style="line-height:1.9;color:var(--mut)">晓寒修图 HTML 版 v1.0.1<br>PS 风格界面，图层修图、调整、滤镜、PSD 读写，单文件离线可用。<br>作者：韩晓寒 · QQ 710013903</p>
+ <p style="line-height:1.9;color:var(--mut)">晓寒修图 HTML 版 v1.0.2<br>PS 风格界面，图层修图、调整、滤镜、PSD 读写，单文件离线可用。<br>作者：韩晓寒 · QQ 710013903</p>
  <div class="btns"><button onclick="closeModal()">关闭</button></div>`)}
 function contactAuthor(){const qq="710013903";
  if(navigator.clipboard)navigator.clipboard.writeText(qq).catch(()=>{});
@@ -1050,7 +3029,8 @@ function scanDialog(){showModal(`<h2>扫码打开</h2>
      requestAnimationFrame(tick)};tick()}
    else toast("浏览器不支持扫码识别，请粘贴链接");
   }).catch(()=>toast("摄像头不可用（需 https 授权），请粘贴链接"))}}
-const DEV_LOG=[["v1.0.1","2026-12-22","新增套索工具（自由/多边形/磁性，L/Shift+L，羽化/消除锯齿，选区填充/删除/反选打通）；修复顶部菜单点击不了（下拉被菜单栏裁剪）：菜单可点击展开、子项可用、点击外部/Esc 关闭、Alt+字母打开"],
+const DEV_LOG=[["v1.0.2","2026-12-22","工具栏按 PS 补全 20 组 60+ 工具（长按/右击子工具菜单、Shift+字母循环）：选框四种、套索三种、对象/快速选择/魔棒、裁剪/透视裁剪/切片/画框、吸管/颜色取样/标尺/注释、修复组五工具、画笔组四工具、仿制/图案图章、历史/艺术历史画笔、橡皮三工具、渐变/油漆桶、模糊/锐化/涂抹、减淡/加深/海绵、钢笔组六工具、文字横竖排+蒙版、路径选择/直接选择、形状六种、抓手/旋转视图、缩放；图层上移/下移/置顶/置底/拖拽排序、向下合并/合并可见/拼合；图层组（新建/拖入拖出/展开折叠/可见透明度混合/组移动/合并组/取消编组，Ctrl+G/Shift+Ctrl+G）；智能对象（转换/置入/双击编辑/缩放旋转不损画质/替换内容/栅格化，PSD 以名称标识保留）；选区蚂蚁线流动动画、选区移动/剪切/复制/粘贴/填充/删除/反选/羽化/扩展收缩/变换选区；渐变羽化（选区渐变羽化五方向、渐变工具边缘羽化、图层蒙版添加/删除/蒙版上绘画/蒙版渐变羽化）。另按 PS 完整清单补：关闭/另存/快速导出、GIF 与图层帧动画 GIF、TIFF/PDF 导出、打印、批处理/图像处理器、画板、格式支持说明；选择并遮住/调整边缘、存储/载入选区；链接图层、剪贴蒙版、矢量蒙版、填充图层、调整图层（亮度对比度/色阶/色相饱和度/黑白/反相，非破坏性）、图层样式（投影/内阴影/描边/斜面浮雕/渐变叠加）、锁定、对齐分布、智能滤镜；自然饱和度/色彩平衡/照片滤镜/通道混合器/可选颜色/渐变映射/阈值、自动色调对比度颜色、Camera Raw 基本调整、灰度/CMYK/Lab/索引模式预览；文字字距行距段落对齐、拱形波浪变形、沿路径排字；动感/径向/表面模糊、磨皮、液化、镜头校正、杂色、查找边缘/风/波浪/旋转扭曲、云彩/镜头光晕；标尺/网格/参考线吸附、动作录制回放。诚实说明：对象选择/内容感知为本地颜色区域与扩散填充算法，非 PS 的 AI 模型；PSD 智能对象/图层组以名称标识往返，非原生结构；后续分期：PSB、PDF 打开、RAW 解码、AI 选择主体/内容感知填充、消失点、完整视频时间轴、变量与完整脚本、CMYK/Lab 完整通道、链接智能对象同步（帮助菜单「后续分期清单」）"],
+["v1.0.1","2026-12-22","新增套索工具（自由/多边形/磁性，L/Shift+L，羽化/消除锯齿，选区填充/删除/反选打通）；修复顶部菜单点击不了（下拉被菜单栏裁剪）：菜单可点击展开、子项可用、点击外部/Esc 关闭、Alt+字母打开"],
 ["v1.0.0","2026-12-22","首版：PS 风格界面、图层/工具/调整/滤镜、PSD 读写、快捷键+自定义、手机端优化、帮助/分享/扫码"]];
 function devDocDialog(){const text="晓寒修图 开发者文档\n"+DEV_LOG.map(r=>r.join(" · ")).join("\n");
  showModal(`<h2>开发者文档</h2><h3 style="margin-bottom:8px">开发进度</h3>
@@ -1062,15 +3042,45 @@ function devDocDialog(){const text="晓寒修图 开发者文档\n"+DEV_LOG.map(
  $("devShare").onclick=()=>{closeModal();shareDialog()}}
 let contactRightClicks=[];
 /* ===== 初始化 ===== */
+function refreshToolbar(){document.querySelectorAll(".tool").forEach(el=>{
+ const g=TOOL_GROUPS.find(x=>x.key===el.dataset.group);if(!g)return;
+ const cur=S.groupSel[g.key]||g.tools[0][0];
+ const tool=g.tools.find(t=>t[0]===cur)||g.tools[0];
+ el.dataset.tool=cur;el.title=tool[2]+" ("+g.key+")"+(g.tools.length>1?"，长按/右击选子工具，Shift+"+g.key+" 切换":"");
+ el.innerHTML=tool[1]+"<i>"+g.key+"</i>"+(g.tools.length>1?'<span class="tri"></span>':"");
+ el.classList.toggle("on",S.tool===cur)})}
+function closeFlyout(){const f=$("toolFlyout");if(f)f.style.display="none"}
+function openFlyout(g,anchor){let f=$("toolFlyout");
+ if(!f){f=document.createElement("div");f.id="toolFlyout";document.body.appendChild(f)}
+ const r=anchor.getBoundingClientRect();
+ f.innerHTML=g.tools.map(t=>`<div data-tool="${t[0]}" class="${S.tool===t[0]?"on":""}">${t[1]} ${t[2]}<span>${g.key}</span></div>`).join("");
+ f.style.left=(r.right+4)+"px";f.style.top=Math.min(r.top,innerHeight-g.tools.length*36-10)+"px";
+ f.style.display="block";
+ f.querySelectorAll("[data-tool]").forEach(d=>d.onclick=()=>{closeFlyout();setTool(d.dataset.tool)})}
+document.addEventListener("pointerdown",e=>{
+ if(!e.target.closest("#toolFlyout")&&!e.target.closest(".tool"))closeFlyout()},true);
 function init(){
  const tb=$("toolbar");
- TOOLS.forEach(([id,icon,name,key])=>{const d=document.createElement("div");
-  d.className="tool";d.dataset.tool=id;d.title=name+" ("+key+")";
-  d.innerHTML=icon+"<i>"+key+"</i>";d.onclick=()=>setTool(id);tb.appendChild(d)});
+ TOOL_GROUPS.forEach(g=>{const d=document.createElement("div");
+  d.className="tool";d.dataset.group=g.key;
+  let pressTimer=null,longPressed=false;
+  d.onclick=()=>{if(longPressed){longPressed=false;return}
+   closeFlyout();selectGroup(g.key)};
+  d.onpointerdown=()=>{longPressed=false;
+   if(g.tools.length>1)pressTimer=setTimeout(()=>{longPressed=true;openFlyout(g,d)},450)};
+  d.onpointerup=()=>clearTimeout(pressTimer);
+  d.onpointerleave=()=>clearTimeout(pressTimer);
+  d.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();
+   if(g.tools.length>1)openFlyout(g,d);else selectGroup(g.key)};
+  tb.appendChild(d)});
  const fgBg=document.createElement("div");fgBg.id="fgBg";
- fgBg.innerHTML=`<div id="fgBox" title="前景色"></div><div id="bgBox" title="背景色"></div>`;
+ fgBg.innerHTML=`<div id="fgBox" title="前景色"></div><div id="bgBox" title="背景色"></div>
+ <div id="fgSwap" title="交换前景/背景 (X)">⇄</div><div id="fgDef" title="默认黑白 (D)">▣</div>`;
  tb.appendChild(fgBg);
  $("fgBox").onclick=()=>$("fgColor").click();$("bgBox").onclick=()=>$("bgColor").click();
+ $("fgSwap").onclick=()=>{const t=S.fg;setFg(S.bg);setBg(t)};
+ $("fgDef").onclick=()=>{setFg("#000000");setBg("#ffffff")};
+ refreshToolbar();
  buildMenus();
  const blendSel=$("layerBlend");
  BLENDS.forEach(([v,n])=>{const o=document.createElement("option");o.value=v;o.textContent=n;blendSel.appendChild(o)});
@@ -1083,6 +3093,15 @@ function init(){
  $("defColor").onclick=()=>{setFg("#000000");setBg("#ffffff")};
  $("lyNew").onclick=addLayer;$("lyDup").onclick=dupLayer;$("lyDel").onclick=delLayer;
  $("lyUp").onclick=()=>moveLayer(1);$("lyDown").onclick=()=>moveLayer(-1);$("lyMerge").onclick=mergeDown;
+ $("lyTop").onclick=()=>moveLayerEdge(true);$("lyBottom").onclick=()=>moveLayerEdge(false);
+ $("lyMergeVis").onclick=mergeVisible;$("lyFlatten").onclick=flatten;
+ $("lyGroupNew").onclick=newGroup;$("lyGroup").onclick=groupActive;
+ $("lyUngroup").onclick=ungroup;$("lyMergeGroup").onclick=mergeGroup;
+ $("lySmart").onclick=convertToSmart;
+ $("lyPlaceSmart").onclick=()=>pickImageFile(placeSmart);
+ $("lyRaster").onclick=()=>rasterizeSmart();
+ $("lyMaskAdd").onclick=addLayerMask;$("lyMaskDel").onclick=deleteLayerMask;
+ $("lyMaskGrad").onclick=maskGradientFeatherDialog;
  $("undoBtn").onclick=undo;$("redoBtn").onclick=redo;
  $("qOpen").onclick=()=>$("fileInput").click();$("qSave").onclick=()=>saveImage("png");
  $("qShare").onclick=shareDialog;$("qHelp").onclick=helpDialog;
