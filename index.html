@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>晓寒修图 v1.0.3</title>
+<title>晓寒修图 v1.0.4</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{--bg:#2a2a2a;--panel:#3a3a3a;--panel2:#424242;--line:#1c1c1c;--txt:#e8e8e8;--mut:#a8a8a8;--acc:#31a8ff;--hov:#4c4c4c;--sel:#0d5c99}
@@ -79,6 +79,9 @@ video#scanVid{width:100%;border-radius:6px;background:#000}
 #panelHead{display:none;align-items:center;justify-content:space-between;background:#1f1f1f;padding:8px 10px;border-bottom:1px solid #000;flex:none}
 #panelHead b{font-size:14px;color:#fff}#panelClose{min-height:38px;padding:6px 14px}
 #mPanel{background:var(--sel);border-color:var(--acc);font-weight:bold}
+body.panels-hidden #toolbar,body.panels-hidden #right,body.panels-hidden #options,body.panels-hidden #status,body.panels-hidden #mobileBar,body.panels-hidden #panelTab{display:none!important}
+body.side-hidden #toolbar,body.side-hidden #right,body.side-hidden #panelTab{display:none!important}
+body.screen-full #menubar,body.screen-full #toolbar,body.screen-full #right,body.screen-full #options,body.screen-full #status,body.screen-full #mobileBar,body.screen-full #panelTab{display:none!important}
 @media(max-width:1100px) and (min-width:641px){
  #right{width:230px}#right.collapsed{display:none}
  #panelTab{display:block}#panelHead{display:flex}
@@ -107,7 +110,7 @@ video#scanVid{width:100%;border-radius:6px;background:#000}
  .box{max-height:94vh;padding:14px}
 }
 </style></head><body>
-<div id="menubar"><div id="logo">晓寒修图 v1.0.3</div></div>
+<div id="menubar"><div id="logo">晓寒修图 v1.0.4</div></div>
 <div id="options"><span id="optTool">移动工具</span><span id="optBody" class="row" style="flex:1"></span></div>
 <div id="main">
  <div id="toolbar"></div>
@@ -368,7 +371,7 @@ const S={docW:1024,docH:768,layers:[],active:null,tool:"brush",zoom:1,panX:0,pan
  shapeOpts:{kind:"rect",fill:true,lineWidth:4,radius:20,sides:5,custom:"star"},gradReverse:false,layerSeq:0,docName:"未命名",
  groupSel:{},notes:[],samplers:[],slices:[],paths:[],activePath:-1,viewAngle:0,
  patternKind:"checker",customPattern:null,healSrc:null,historySrcCanvas:null,spongeMode:"saturate",
- frameRect:null,noteSeq:0,gradFeather:0,editMask:false,showRulers:false,showGrid:false,snapGuides:true,guides:{v:[],h:[]},artboards:[],actionRec:null,storedSelections:{}};
+ frameRect:null,noteSeq:0,gradFeather:0,editMask:false,showRulers:false,showGrid:false,showGuides:true,quickMask:false,screenMode:0,panelsHidden:false,sideHidden:false,lastSel:null,snapGuides:true,guides:{v:[],h:[]},artboards:[],actionRec:null,storedSelections:{}};
 const view=$("view"),vctx=view.getContext("2d"),wrap=$("stageWrap");
 function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",2600)}
 function mkCanvas(w,h){const c=document.createElement("canvas");c.width=w;c.height=h;return c}
@@ -399,7 +402,13 @@ function render(){const w=Math.max(1,Math.round(S.docW*S.zoom)),h=Math.max(1,Mat
  vctx.fillStyle=vctx.createPattern(pat,"repeat");vctx.fillRect(0,0,w,h);
  vctx.imageSmoothingEnabled=S.zoom<2;
  vctx.drawImage(compositeCanvas(),0,0,S.docW*S.zoom,S.docH*S.zoom);
- if(S.sel){vctx.save();vctx.strokeStyle="#000";vctx.setLineDash([6,6]);
+ if(S.quickMask&&S.selAlpha){const qm=mkCanvas(S.docW,S.docH),qx=qm.getContext("2d");
+  const qimg=qx.createImageData(S.docW,S.docH);
+  for(let i=0;i<S.selAlpha.length;i++){qimg.data[i*4]=255;qimg.data[i*4+1]=0;
+   qimg.data[i*4+2]=0;qimg.data[i*4+3]=Math.round((255-S.selAlpha[i])*.5)}
+  qx.putImageData(qimg,0,0);
+  vctx.imageSmoothingEnabled=false;vctx.drawImage(qm,0,0,S.docW*S.zoom,S.docH*S.zoom)}
+ if(S.sel&&!S.quickMask){vctx.save();vctx.strokeStyle="#000";vctx.setLineDash([6,6]);
   vctx.lineDashOffset=-(performance.now()/60)%12;vctx.lineWidth=1;
   if(!S._antsRaf)S._antsRaf=requestAnimationFrame(()=>{S._antsRaf=null;if(S.sel)render()});
   const s=S.sel;vctx.beginPath();
@@ -524,7 +533,7 @@ function setZoom(z,cx,cy){const r=wrap.getBoundingClientRect();cx=cx??r.width/2;
  const nz=Math.min(16,Math.max(.02,z)),k=nz/S.zoom;
  S.panX=cx-(cx-S.panX)*k;S.panY=cy-(cy-S.panY)*k;S.zoom=nz;render()}
 function selectAll(){S.sel={type:"rect",x:0,y:0,w:S.docW,h:S.docH};S.selMask=null;S.selAlpha=null;render()}
-function deselect(){S.sel=null;S.selMask=null;S.selAlpha=null;render()}
+function deselect(){clearSelectionState();render()}
 function clipSelection(ctx){if(!S.sel)return false;ctx.beginPath();const s=S.sel;
  if(s.type==="ellipse")ctx.ellipse(s.x+s.w/2,s.y+s.h/2,Math.abs(s.w/2),Math.abs(s.h/2),0,0,7);
  else if(s.type==="path"&&s.points&&s.points.length>1){
@@ -682,6 +691,11 @@ view.addEventListener("pointerdown",e=>{view.setPointerCapture(e.pointerId);
  if(S.tool==="zoom"){setZoom(S.zoom*(e.altKey?.5:2),p.sx,p.sy);return}
  if(S.tool==="eyedropper"){const comp=compositeCanvas(),d=comp.getContext("2d").getImageData(Math.max(0,Math.min(S.docW-1,p.x|0)),Math.max(0,Math.min(S.docH-1,p.y|0)),1,1).data;
   const hex=rgbHex(d[0],d[1],d[2]);if(e.altKey)setBg(hex);else setFg(hex);toast("取色 "+hex);return}
+ if(S.quickMask&&["brush","pencil","eraser"].includes(S.tool)){
+  drag={type:"quickMaskPaint",start:p,last:p,erase:S.tool==="eraser"};
+  paintQuickMask(p,p,drag.erase);return}
+ if(e.altKey&&BRUSH_LIKE.includes(S.tool)&&!["clone","healBrush"].includes(S.tool)){
+  pickColorAt(p,false);return}
  if(S.tool.startsWith("lasso")){lassoDown(p);return}
  if(typeof newToolDown==="function"&&newToolDown(e,p))return;
  if(S.tool==="wand"){wandSelect(p);return}
@@ -715,6 +729,7 @@ view.addEventListener("pointermove",e=>{
  if(S.tool.startsWith("lasso")&&lassoDraft&&(lassoDraft.mode!=="free"||drag)){lassoMove(p);if(!drag)return}
  if(!drag)return;
  if(drag.type==="pan"){S.panX=drag.px+e.clientX-drag.sx;S.panY=drag.py+e.clientY-drag.sy;render();return}
+ if(drag.type==="quickMaskPaint"){paintQuickMask(p,drag.last,drag.erase);drag.last=p;return}
  if(drag.type==="move"&&drag.layer){let dx=p.x-drag.start.x,dy=p.y-drag.start.y;
   if(S.snapGuides){S.guides.v.forEach(gx=>{if(Math.abs(drag.ox+dx-gx)<7)dx=gx-drag.ox});
    S.guides.h.forEach(gy=>{if(Math.abs(drag.oy+dy-gy)<7)dy=gy-drag.oy})}
@@ -741,6 +756,7 @@ view.addEventListener("pointerup",e=>{activePtrs.delete(e.pointerId);
  if(typeof newToolUp==="function"&&newToolUp(e))return;
  if(!drag)return;const p=docPos(e),d=drag;drag=null;
  if(d.type==="lassoFree"){closeLasso();return}
+ if(d.type==="quickMaskPaint"){render();toast("快速蒙版选区已更新，按 Q 退出查看蚂蚁线");return}
  if(BRUSH_LIKE.includes(d.type)){
   if(typeof brushStrokeEnd==="function")brushStrokeEnd(d);
   snapshot(toolName(d.type));renderLayers();return}
@@ -1186,9 +1202,9 @@ function renderOverlays(ctx){const z=S.zoom;ctx.save();
  if(S.showGrid){ctx.strokeStyle="rgba(120,180,255,.25)";ctx.lineWidth=1;ctx.beginPath();
   for(let gx=0;gx<=S.docW;gx+=50){ctx.moveTo(gx*z,0);ctx.lineTo(gx*z,S.docH*z)}
   for(let gy=0;gy<=S.docH;gy+=50){ctx.moveTo(0,gy*z);ctx.lineTo(S.docW*z,gy*z)}ctx.stroke()}
- ctx.strokeStyle="#31a8ff";ctx.lineWidth=1;ctx.beginPath();
+ if(S.showGuides!==false){ctx.strokeStyle="#31a8ff";ctx.lineWidth=1;ctx.beginPath();
  (S.guides.v||[]).forEach(gx=>{ctx.moveTo(gx*z,0);ctx.lineTo(gx*z,S.docH*z)});
- (S.guides.h||[]).forEach(gy=>{ctx.moveTo(0,gy*z);ctx.lineTo(S.docW*z,gy*z)});ctx.stroke();
+ (S.guides.h||[]).forEach(gy=>{ctx.moveTo(0,gy*z);ctx.lineTo(S.docW*z,gy*z)});ctx.stroke()}
  S.artboards.forEach((ab,i)=>{ctx.strokeStyle="#ffb400";ctx.lineWidth=2;
   ctx.strokeRect(ab.x*z,ab.y*z,ab.w*z,ab.h*z);ctx.fillStyle="#ffb400";
   ctx.font="12px sans-serif";ctx.fillText("画板"+(i+1)+" "+ab.name,ab.x*z+4,ab.y*z+16)});
@@ -1744,8 +1760,10 @@ function renderLayers(){const box=$("layers");box.innerHTML="";
    d.appendChild(f)}
   else{const th=mkCanvas(88,64),tx=th.getContext("2d");
    tx.drawImage(l.canvas,0,0,88,64);
-   th.title="图层内容（点击编辑图层）";
-   th.onclick=e=>{e.stopPropagation();S.active=l.id;S.editMask=false;renderLayers();render()};
+   th.title="图层内容（点击编辑图层，Ctrl+点击载入为选区）";
+   th.onclick=e=>{e.stopPropagation();
+    if(e.ctrlKey||e.metaKey){loadLayerAsSelection(l);return}
+    S.active=l.id;S.editMask=false;renderLayers();render()};
    if(S.active===l.id&&!S.editMask)th.style.outline="2px solid var(--acc)";
    d.appendChild(th);
    if(l.mask){const mh=mkCanvas(88,64),mx=mh.getContext("2d");
@@ -2808,6 +2826,285 @@ function textPlace(p,vertical,maskMode){const l=activeLayer();if(!l||l.isGroup)r
   x.save();x.translate(cx+w/2,p.y+dy);x.rotate(ang);
   x.fillText(ch,-w/2,0);x.restore();cx+=w+spacing}
  x.restore();snapshot("变形文字");render();renderLayers()}
+/* ===== v1.0.4 PS2020 快捷键全表补齐 ===== */
+/* 选区记忆：取消选择前保存，Ctrl+Shift+D 重新选择 */
+function rememberSelection(){if(!S.sel&&!S.selMask&&!S.selAlpha)return;
+ S.lastSel={sel:S.sel?JSON.parse(JSON.stringify(S.sel)):null,
+  mask:S.selMask?new Uint8Array(S.selMask):null,
+  alpha:S.selAlpha?new Uint8Array(S.selAlpha):null,w:S.docW,h:S.docH}}
+function clearSelectionState(){rememberSelection();
+ S.sel=null;S.selMask=null;S.selAlpha=null}
+function deselectWithToast(){if(!S.sel&&!S.selMask&&!S.selAlpha){
+  toast("当前没有选区");render();return}
+ clearSelectionState();render();toast("已取消选择（Ctrl+D）")}
+function reselect(){const s=S.lastSel;
+ if(!s){toast("没有可重新选择的选区（先建立并取消一次选区）");return}
+ if(s.w!==S.docW||s.h!==S.docH){toast("上次选区尺寸与当前文档不一致，无法重新选择");return}
+ S.sel=s.sel?JSON.parse(JSON.stringify(s.sel)):null;
+ S.selMask=s.mask?new Uint8Array(s.mask):null;
+ S.selAlpha=s.alpha?new Uint8Array(s.alpha):null;
+ render();toast("已重新选择（Ctrl+Shift+D）")}
+/* Ctrl+点击图层缩略图：载入图层不透明区域为选区 */
+function loadLayerAsSelection(l){if(!l||l.isGroup){toast("图层组不能载入为选区，请选组内图层");return}
+ const x=l.canvas.getContext("2d"),img=x.getImageData(0,0,S.docW,S.docH);
+ const alpha=new Uint8Array(S.docW*S.docH),mask=new Uint8Array(S.docW*S.docH);
+ let count=0,minX=S.docW,minY=S.docH,maxX=0,maxY=0;
+ for(let yy=0;yy<S.docH;yy++)for(let xx=0;xx<S.docW;xx++){
+  const dx=xx-Math.round(l.x),dy=yy-Math.round(l.y);
+  let a=0;
+  if(dx>=0&&dy>=0&&dx<S.docW&&dy<S.docH)a=img.data[(dy*S.docW+dx)*4+3];
+  alpha[yy*S.docW+xx]=a;
+  if(a>127){mask[yy*S.docW+xx]=1;count++;
+   minX=Math.min(minX,xx);maxX=Math.max(maxX,xx);
+   minY=Math.min(minY,yy);maxY=Math.max(maxY,yy)}}
+ if(!count){toast("该图层没有不透明像素，无法载入选区");return}
+ S.selAlpha=alpha;S.selMask=mask;
+ S.sel={type:"rect",x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1};
+ S.active=l.id;renderLayers();render();
+ toast("已载入图层「"+l.name+"」为选区（"+count+" 像素）")}
+/* 复制合并内容 Ctrl+Shift+C：拷贝所有可见图层合并后的选区（无选区=全图） */
+function copyMerged(){const comp=compositeCanvas();
+ if(!S.sel&&!S.selMask){const c=mkCanvas(S.docW,S.docH);
+  c.getContext("2d").drawImage(comp,0,0);
+  selClipboard={canvas:c,x:0,y:0};
+  if(navigator.clipboard&&window.ClipboardItem)
+   c.toBlob(b=>navigator.clipboard.write([new ClipboardItem({"image/png":b})]).catch(()=>{}));
+  toast("已复制合并内容（全图 "+S.docW+"×"+S.docH+"）");return true}
+ if(!ensureSelMask()){toast("先建立选区");return false}
+ const bb=selBBoxFromMask();if(!bb){toast("选区为空");return false}
+ const c=mkCanvas(bb.w,bb.h),x=c.getContext("2d");
+ x.drawImage(comp,bb.x,bb.y,bb.w,bb.h,0,0,bb.w,bb.h);
+ const img=x.getImageData(0,0,bb.w,bb.h);
+ for(let yy=0;yy<bb.h;yy++)for(let xx=0;xx<bb.w;xx++){
+  const a=S.selAlpha?S.selAlpha[(bb.y+yy)*S.docW+bb.x+xx]/255:
+   S.selMask[(bb.y+yy)*S.docW+bb.x+xx];
+  img.data[(yy*bb.w+xx)*4+3]*=a}
+ x.putImageData(img,0,0);
+ selClipboard={canvas:c,x:bb.x,y:bb.y};
+ if(navigator.clipboard&&window.ClipboardItem)
+  c.toBlob(b=>navigator.clipboard.write([new ClipboardItem({"image/png":b})]).catch(()=>{}));
+ toast("已复制合并内容 "+bb.w+"×"+bb.h);return true}
+/* 原位粘贴 Ctrl+Shift+V：粘贴到拷贝时的原始位置 */
+function pasteInPlace(){if(!selClipboard){toast("先拷贝选区（Ctrl+C / Ctrl+Shift+C）");return}
+ const l=newLayer("原位粘贴图层");
+ l.canvas.getContext("2d").drawImage(selClipboard.canvas,selClipboard.x,selClipboard.y);
+ const i=S.layers.findIndex(x=>x.id===S.active);
+ S.layers.splice(i+1,0,l);S.active=l.id;
+ snapshot("原位粘贴");renderLayers();render();
+ toast("已原位粘贴到 ("+selClipboard.x+","+selClipboard.y+")")}
+/* 自由变换 Ctrl+T：缩放/旋转/翻转/移动，实时预览，取消还原 */
+function freeTransformDialog(){const l=activeLayer();
+ if(!l){toast("先选择图层");return}
+ if(l.isGroup){toast("图层组不能自由变换，请选择组内图层");return}
+ if(l.locked){toast("图层已锁定，先在图层菜单解锁");return}
+ const orig=mkCanvas(S.docW,S.docH);
+ orig.getContext("2d").drawImage(l.canvas,0,0);
+ const origX=l.x,origY=l.y;
+ const origSmart=l.smart?{scale:l.smart.scale,angle:l.smart.angle,
+  cx:l.smart.cx,cy:l.smart.cy}:null;
+ showModal(`<h2>自由变换：${l.name}</h2>
+ <div class="fld"><label>水平缩放 %</label><input type="range" id="ftSx" min="5" max="400" value="100"><span class="val" id="ftSxVal">100%</span></div>
+ <div class="fld"><label>垂直缩放 %</label><input type="range" id="ftSy" min="5" max="400" value="100"><span class="val" id="ftSyVal">100%</span></div>
+ <div class="fld"><label>旋转 °</label><input type="range" id="ftAngle" min="-180" max="180" value="0"><span class="val" id="ftAngleVal">0°</span></div>
+ <div class="fld"><label>水平移动 px</label><input type="number" id="ftDx" value="0" style="width:90px"></div>
+ <div class="fld"><label>垂直移动 px</label><input type="number" id="ftDy" value="0" style="width:90px"></div>
+ <div class="fld"><label></label><label style="width:auto"><input type="checkbox" id="ftFlipH"> 水平翻转</label>
+ <label style="width:auto"><input type="checkbox" id="ftFlipV"> 垂直翻转</label></div>
+ <p style="color:var(--mut)">拖动滑杆实时预览；智能对象从原始内容重渲染不损画质。</p>
+ <div class="btns"><button id="ftCancel">取消</button><button id="ftOk" class="on">应用变换 (Enter)</button></div>`);
+ const applyPreview=()=>{
+  const sx=+$("ftSx").value/100,sy=+$("ftSy").value/100,
+   ang=+$("ftAngle").value,dx=+$("ftDx").value||0,dy=+$("ftDy").value||0;
+  $("ftSxVal").textContent=$("ftSx").value+"%";
+  $("ftSyVal").textContent=$("ftSy").value+"%";
+  $("ftAngleVal").textContent=ang+"°";
+  if(l.smart&&origSmart){
+   l.smart.scale=origSmart.scale*sx;
+   l.smart.angle=origSmart.angle+ang;
+   l.smart.cx=origSmart.cx+dx;l.smart.cy=origSmart.cy+dy;
+   renderSmart(l);
+   if($("ftFlipH").checked||$("ftFlipV").checked){
+    const x=l.canvas.getContext("2d"),tmp=mkCanvas(S.docW,S.docH);
+    tmp.getContext("2d").drawImage(l.canvas,0,0);
+    x.save();x.clearRect(0,0,S.docW,S.docH);
+    x.translate(S.docW/2,S.docH/2);
+    x.scale($("ftFlipH").checked?-1:1,$("ftFlipV").checked?-1:1);
+    x.drawImage(tmp,-S.docW/2,-S.docH/2);x.restore()}
+  }else{
+   const x=l.canvas.getContext("2d");
+   x.save();x.clearRect(0,0,S.docW,S.docH);
+   x.translate(S.docW/2+dx,S.docH/2+dy);x.rotate(ang*Math.PI/180);
+   x.scale(sx*($("ftFlipH").checked?-1:1),sy*($("ftFlipV").checked?-1:1));
+   x.drawImage(orig,-S.docW/2,-S.docH/2);x.restore();
+   l.x=origX;l.y=origY}
+  render();renderLayers()};
+ ["ftSx","ftSy","ftAngle","ftDx","ftDy","ftFlipH","ftFlipV"]
+  .forEach(id=>{$(id).oninput=applyPreview;$(id).onchange=applyPreview});
+ $("ftCancel").onclick=()=>{
+  if(l.smart&&origSmart){Object.assign(l.smart,origSmart);renderSmart(l)}
+  else{const x=l.canvas.getContext("2d");
+   x.save();x.clearRect(0,0,S.docW,S.docH);x.drawImage(orig,0,0);x.restore();
+   l.x=origX;l.y=origY}
+  closeModal();render();renderLayers();toast("已取消自由变换")};
+ $("ftOk").onclick=()=>{applyPreview();
+  if(($("ftFlipH").checked||$("ftFlipV").checked)&&l.smart)l.smart=null;
+  snapshot("自由变换");closeModal();renderLayers();render();
+  toast("已应用自由变换")}}
+/* 导出为 Ctrl+Alt+Shift+W */
+function exportAsDialog(){
+ showModal(`<h2>导出为…</h2>
+ <div class="fld"><label>文件名</label><input id="exName" value="${S.docName}" style="flex:1"></div>
+ <div class="fld"><label>格式</label><select id="exFmt" style="flex:1">
+  <option value="png">PNG（透明）</option><option value="jpg">JPG</option>
+  <option value="webp">WebP</option><option value="gif">GIF</option>
+  <option value="tiff">TIFF</option><option value="pdf">PDF</option>
+  <option value="psd">PSD（图层）</option></select></div>
+ <div class="fld"><label>质量（JPG/WebP）</label><input type="range" id="exQ" min="10" max="100" value="92"><span class="val" id="exQVal">92</span></div>
+ <div class="fld"><label>缩放 %</label><input type="range" id="exScale" min="10" max="200" value="100"><span class="val" id="exScaleVal">100%</span></div>
+ <div class="btns"><button onclick="closeModal()">取消</button><button id="exOk" class="on">导出</button></div>`);
+ $("exQ").oninput=e=>$("exQVal").textContent=e.target.value;
+ $("exScale").oninput=e=>$("exScaleVal").textContent=e.target.value+"%";
+ $("exOk").onclick=()=>{const name=($("exName").value||"未命名").trim(),
+   fmt=$("exFmt").value,q=+$("exQ").value/100,sc=+$("exScale").value/100;
+  closeModal();
+  if(fmt==="psd"){const old=S.docName;S.docName=name;exportPSD();S.docName=old;return}
+  if(fmt==="gif"){exportGIF(false);return}
+  if(fmt==="tiff"){exportTIFF();return}
+  if(fmt==="pdf"){exportPDF();return}
+  const comp=compositeCanvas();
+  const w=Math.max(1,Math.round(S.docW*sc)),h=Math.max(1,Math.round(S.docH*sc));
+  const c=mkCanvas(w,h),x=c.getContext("2d");
+  if(fmt==="jpg"){x.fillStyle="#ffffff";x.fillRect(0,0,w,h)}
+  x.drawImage(comp,0,0,w,h);
+  const mime={png:"image/png",jpg:"image/jpeg",webp:"image/webp"}[fmt];
+  c.toBlob(b=>{if(!b){toast("当前浏览器不支持导出 "+fmt.toUpperCase()+"，请换 PNG/JPG");return}
+   downloadBlob(b,name+"."+fmt);toast("已导出 "+name+"."+fmt+"（"+w+"×"+h+"）")},mime,q)}}
+/* 快速蒙版 Q：红色半透明覆盖未选区，画笔涂抹修改选区 */
+function toggleQuickMask(){S.quickMask=!S.quickMask;
+ if(S.quickMask&&!S.sel&&!S.selMask){selectAll()}
+ if(S.quickMask){ensureSelMask();
+  if(!S.selAlpha){S.selAlpha=new Uint8Array(S.docW*S.docH);
+   for(let i=0;i<S.selAlpha.length;i++)S.selAlpha[i]=S.selMask[i]?255:0}}
+ render();
+ toast(S.quickMask?"快速蒙版已开：红色=未选区，画笔涂抹加选区、橡皮擦减选区，再按 Q 退出"
+  :"快速蒙版已关，选区已更新")}
+function paintQuickMask(p,last,erase){if(!S.selAlpha)return;
+ const r=S.brushSize/2,a=S.brushOpacity/100;
+ strokeTo(null,last,p,(cx,cy)=>{
+  const x0=Math.max(0,Math.floor(cx-r)),x1=Math.min(S.docW-1,Math.ceil(cx+r));
+  const y0=Math.max(0,Math.floor(cy-r)),y1=Math.min(S.docH-1,Math.ceil(cy+r));
+  for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){
+   const d=Math.hypot(xx-cx,yy-cy);if(d>r)continue;
+   const fall=Math.max(0,1-d/r),t=a*Math.min(1,fall*2),o=yy*S.docW+xx;
+   S.selAlpha[o]=erase?Math.round(S.selAlpha[o]*(1-t))
+    :Math.round(S.selAlpha[o]+(255-S.selAlpha[o])*t)}});
+ if(!S.selMask)S.selMask=new Uint8Array(S.docW*S.docH);
+ for(let i=0;i<S.selMask.length;i++)S.selMask[i]=S.selAlpha[i]>127?1:0;
+ const bb=selBBoxFromMask();
+ if(bb)S.sel={type:"rect",x:bb.x,y:bb.y,w:bb.w,h:bb.h};
+ render()}
+/* 屏幕模式 F：标准 → 全屏带面板 → 全屏隐藏面板 → 标准 */
+function cycleScreenMode(){S.screenMode=((S.screenMode||0)+1)%3;
+ document.body.classList.toggle("screen-full",S.screenMode===2);
+ if(S.screenMode===1||S.screenMode===2){
+  if(document.documentElement.requestFullscreen&&!document.fullscreenElement)
+   document.documentElement.requestFullscreen().catch(()=>{})}
+ else if(document.fullscreenElement&&document.exitFullscreen)
+  document.exitFullscreen().catch(()=>{});
+ setTimeout(()=>fitZoom(),80);
+ toast(["屏幕模式：标准","屏幕模式：全屏（带面板），再按 F 隐藏面板",
+  "屏幕模式：全屏隐藏面板，再按 F 回到标准"][S.screenMode])}
+/* 视图开关：标尺 Ctrl+R / 网格 Ctrl+' / 参考线 Ctrl+; */
+function toggleRulers(){S.showRulers=!S.showRulers;render();
+ toast(S.showRulers?"显示标尺（Ctrl+R）":"隐藏标尺（Ctrl+R）")}
+function toggleGrid(){S.showGrid=!S.showGrid;render();
+ toast(S.showGrid?"显示网格（Ctrl+'）":"隐藏网格（Ctrl+'）")}
+function toggleGuides(){S.showGuides=S.showGuides===false?true:false;render();
+ toast(S.showGuides?"显示参考线（Ctrl+;）":"隐藏参考线（Ctrl+;）")}
+/* 面板显隐：Tab 全部 / Shift+Tab 侧边 */
+function toggleAllPanels(){S.panelsHidden=!S.panelsHidden;
+ document.body.classList.toggle("panels-hidden",S.panelsHidden);
+ setTimeout(()=>fitZoom(),60);
+ toast(S.panelsHidden?"已隐藏全部面板（Tab 恢复）":"已显示全部面板")}
+function toggleSidePanels(){S.sideHidden=!S.sideHidden;
+ document.body.classList.toggle("side-hidden",S.sideHidden);
+ setTimeout(()=>fitZoom(),60);
+ toast(S.sideHidden?"已隐藏侧边面板（Shift+Tab 恢复）":"已显示侧边面板")}
+/* 画笔大小/硬度 */
+function brushSizeStep(dir){S.brushSize=Math.max(1,Math.min(300,S.brushSize+dir*4));
+ buildOptions();toast("画笔大小 "+S.brushSize+"px")}
+function brushHardnessStep(dir){S.hardness=Math.max(0,Math.min(100,S.hardness+dir*10));
+ buildOptions();toast("画笔硬度 "+S.hardness+"%")}
+/* Alt+点击任意位置取色（绘画类工具） */
+function pickColorAt(p,toBg){const comp=compositeCanvas();
+ const d=comp.getContext("2d").getImageData(
+  Math.max(0,Math.min(S.docW-1,Math.round(p.x))),
+  Math.max(0,Math.min(S.docH-1,Math.round(p.y))),1,1).data;
+ const hex=rgbHex(d[0],d[1],d[2]);
+ if(toBg)setBg(hex);else setFg(hex);
+ toast("Alt 取色 "+hex+(toBg?"（背景色）":"（前景色）"));return hex}
+/* ===== 快捷键全表（帮助与设置面板共用，与 Han 的 PS2020 表一致） ===== */
+const SHORTCUT_TABLE=[
+ ["工具类（单键切换，Shift+字母循环组内工具）",[
+  ["V","移动工具"],["M","矩形/椭圆/单行/单列选框"],["L","套索/多边形套索/磁性套索"],
+  ["W","对象选择/快速选择/魔棒"],["C","裁剪/透视裁剪/切片/画框"],["B","画笔/铅笔/颜色替换/混合器画笔"],
+  ["E","橡皮擦/背景橡皮擦/魔术橡皮擦"],["G","渐变/油漆桶"],["P","钢笔/自由钢笔/弯度钢笔/锚点"],
+  ["T","横排/直排文字、文字蒙版"],["I","吸管/颜色取样器/标尺/注释"],["J","污点修复/修复画笔/修补/内容感知移动/红眼"],
+  ["S","仿制图章/图案图章"],["H","抓手/旋转视图"],["Z","缩放"],["U","形状（矩形/圆角/椭圆/多边形/直线/自定）"],
+  ["Y","历史记录画笔/艺术历史画笔"],["R","模糊/锐化/涂抹"],["O","减淡/加深/海绵"],["A","路径选择/直接选择"],
+  ["D","默认前景/背景色（黑/白）"],["X","交换前景/背景色"],["Q","快速蒙版模式"],["F","切换屏幕模式"],
+  ["空格","临时抓手"],["Alt+F 等","打开顶部菜单"]]],
+ ["文件操作",[
+  ["Ctrl+N","新建文件"],["Ctrl+O","打开文件"],["Ctrl+S","保存 PNG"],
+  ["Ctrl+Shift+S","另存为（改名保存 PNG）"],["Ctrl+Alt+Shift+W","导出为…（PNG/JPG/WebP/GIF/TIFF/PDF/PSD）"],
+  ["Ctrl+W","关闭文档"],["Ctrl+Alt+Shift+K","快捷键设置面板"]]],
+ ["编辑与变换",[
+  ["Ctrl+Z","撤销"],["Ctrl+Shift+Z / Ctrl+Y","重做"],["Ctrl+T","自由变换"],
+  ["Ctrl+X / Ctrl+C / Ctrl+V","剪切 / 拷贝 / 粘贴选区"],
+  ["Ctrl+Shift+C","复制合并内容"],["Ctrl+Shift+V","原位粘贴"],
+  ["Alt+Delete","填充前景色"],["Ctrl+Delete","填充背景色"],["Delete","删除选区内容"],
+  ["方向键","微移图层（Shift=10px）"],["Esc","取消套索/菜单/选区"],["Enter","闭合套索/确认裁剪"]]],
+ ["图层操作",[
+  ["Ctrl+Shift+N","新建图层"],["Ctrl+J","复制图层"],["Ctrl+E","向下合并"],
+  ["Ctrl+Shift+E","合并可见图层"],["Ctrl+Alt+G","创建/释放剪贴蒙版"],
+  ["Ctrl+G","编组图层"],["Ctrl+Shift+G","取消编组"],
+  ["Ctrl+]","前移图层（上移）"],["Ctrl+[","后移图层（下移）"]]],
+ ["选择相关",[
+  ["Ctrl+A","全选"],["Ctrl+D","取消选择（蚂蚁线消失）"],["Ctrl+Shift+I","反选"],
+  ["Ctrl+Shift+D","重新选择"],["Ctrl+点击图层缩略图","载入图层为选区"]]],
+ ["视图与显示",[
+  ["Ctrl++","放大"],["Ctrl+-","缩小"],["Ctrl+0","适合屏幕"],["Ctrl+1","实际像素 100%"],
+  ["Ctrl+R","显示/隐藏标尺"],["Ctrl+'","显示/隐藏网格"],["Ctrl+;","显示/隐藏参考线"],
+  ["Tab","显示/隐藏全部面板"],["Shift+Tab","显示/隐藏侧边面板"],["F1","帮助 / 快捷键表"]]],
+ ["画笔与绘画",[
+  ["]","增大画笔"],["[","减小画笔"],["Shift+]","增大画笔硬度"],["Shift+[","减小画笔硬度"],
+  ["Alt+点击","任意位置取色（绘画工具时）"],["Alt+点击（图章/修复）","取样"]]],
+ ["调整（附带）",[
+  ["Ctrl+L","色阶"],["Ctrl+M","曲线"],["Ctrl+U","色相/饱和度"],
+  ["Ctrl+Shift+U","黑白"],["Ctrl+I","反相"]]]];
+function shortcutTableHTML(){return SHORTCUT_TABLE.map(([cat,rows])=>
+ `<h3 style="margin:12px 0 6px">${cat}</h3><table><tr><th>按键</th><th>功能</th></tr>`+
+ rows.map(r=>`<tr><td><kbd>${r[0]}</kbd></td><td>${r[1]}</td></tr>`).join("")+
+ `</table>`).join("")}
+/* 快捷键设置面板 Ctrl+Alt+Shift+K */
+function shortcutSettingsDialog(){const rows=Object.entries(customKeys);
+ showModal(`<h2>快捷键设置</h2>
+ <input id="ksSearch" placeholder="搜索快捷键…" style="width:100%;margin-bottom:10px">
+ <p style="color:var(--mut);margin-bottom:8px">内置快捷键为 PS 2020 同款（下表）。自定义：右击任意按钮 2 下绑定单个字母/数字键；已绑定的在下方管理。</p>
+ <div id="ksCustom"><h3 style="margin:8px 0 6px">我的自定义快捷键</h3>
+ ${rows.length?`<table><tr><th>按键</th><th>动作</th><th></th></tr>${rows.map(([k,v])=>
+  `<tr><td><kbd>${k.toUpperCase()}</kbd></td><td>${v}</td><td><button data-ksdel="${k}">删除</button></td></tr>`).join("")}</table>`
+  :"<p style='color:var(--mut)'>还没有自定义快捷键。右击任意按钮 2 下即可绑定。</p>"}</div>
+ <div id="ksBody">${shortcutTableHTML()}</div>
+ <div class="btns"><button id="ksReset">清除全部自定义</button>
+ <button onclick="closeModal()">关闭</button></div>`);
+ $("ksSearch").oninput=e=>{const q=e.target.value.toLowerCase();
+  document.querySelectorAll("#ksBody tr").forEach(el=>{
+   el.style.display=!q||el.textContent.toLowerCase().includes(q)?"":"none"})};
+ document.querySelectorAll("[data-ksdel]").forEach(b=>b.onclick=()=>{
+  delete customKeys[b.dataset.ksdel];saveCustomKeys();shortcutSettingsDialog()});
+ $("ksReset").onclick=()=>{customKeys={};saveCustomKeys();
+  shortcutSettingsDialog();toast("已清除全部自定义快捷键")}}
 /* ===== 右侧图层板块：手机抽屉 / 平板常驻可收起 ===== */
 function setPanel(open){const r=$("right");
  if(innerWidth<=640){r.classList.toggle("show",open);
@@ -2821,20 +3118,25 @@ function togglePanel(){const r=$("right");
 /* ===== 菜单 ===== */
 const MENUS=[
  ["文件",[["新建…","Ctrl+N",newDocDialog],["打开…（图片/PSD）","Ctrl+O",()=>$("fileInput").click()],
-  ["关闭文档","",closeDoc],null,
+  ["关闭文档","Ctrl+W",closeDoc],null,
   ["保存 PNG","Ctrl+S",()=>saveImage("png")],["保存 JPG","Ctrl+Shift+S",()=>saveImage("jpg")],
-  ["另存为…","",saveAsDialog],["快速导出 PNG","",()=>saveImage("png")],
+  ["另存为…","Ctrl+Shift+S",saveAsDialog],["导出为…","Ctrl+Alt+Shift+W",exportAsDialog],
+  ["快速导出 PNG","",()=>saveImage("png")],
   ["导出 GIF","",()=>exportGIF(false)],["导出帧动画 GIF（图层为帧）","",()=>exportGIF(true)],
   ["导出 TIFF","",exportTIFF],["导出 PDF","",exportPDF],["打印…","",printDoc],null,
   ["批处理 / 图像处理器…","",batchProcessDialog],["画板…","",artboardDialog],
   ["格式支持说明","",formatSupportDialog],null,
   ["导出 PSD（图层）","",exportPSD],["置入智能对象…","",()=>pickImageFile(placeSmart)],null,
   ["一键分享","",shareDialog],["扫码打开","",scanDialog]]],
- ["编辑",[["撤销","Ctrl+Z",undo],["重做","Ctrl+Y",redo],null,
+ ["编辑",[["撤销","Ctrl+Z",undo],["重做","Ctrl+Shift+Z",redo],null,
   ["剪切选区","Ctrl+X",cutSelection],["拷贝选区","Ctrl+C",copySelection],
-  ["粘贴为新图层","Ctrl+V",pasteSelection],null,
+  ["复制合并内容","Ctrl+Shift+C",copyMerged],
+  ["粘贴为新图层","Ctrl+V",pasteSelection],["原位粘贴","Ctrl+Shift+V",pasteInPlace],null,
+  ["自由变换…","Ctrl+T",freeTransformDialog],null,
   ["填充前景色","Alt+Delete",()=>fillSelection(S.fg)],["填充背景色","Ctrl+Delete",()=>fillSelection(S.bg)],
-  ["删除选区内容","Delete",deleteSelection],null,["自定义快捷键管理","",customKeysDialog]]],
+  ["删除选区内容","Delete",deleteSelection],null,
+  ["快捷键设置…","Ctrl+Alt+Shift+K",shortcutSettingsDialog],
+  ["自定义快捷键管理","",customKeysDialog]]],
  ["图像",[["图像大小…","",imageSizeDialog],null,
   ["亮度/对比度…","",ADJUST.bc],["色阶…","Ctrl+L",ADJUST.levels],["曲线…","Ctrl+M",ADJUST.curve],
   ["色相/饱和度…","Ctrl+U",ADJUST.hsl],["黑白","Ctrl+Shift+U",ADJUST.bw],
@@ -2859,7 +3161,7 @@ const MENUS=[
   ["栅格化智能对象","",()=>rasterizeSmart()],null,
   ["添加图层蒙版","",addLayerMask],["删除图层蒙版","",deleteLayerMask],
   ["蒙版渐变羽化…","",maskGradientFeatherDialog],null,
-  ["链接/取消链接图层","",toggleLink],["创建/释放剪贴蒙版","",toggleClip],
+  ["链接/取消链接图层","",toggleLink],["创建/释放剪贴蒙版","Ctrl+Alt+G",toggleClip],
   ["矢量蒙版（用当前路径）","",vectorMaskFromPath],
   ["新建填充图层","",addFillLayer],
   ["调整图层：亮度对比度","",()=>addAdjustmentLayer("bc")],
@@ -2881,7 +3183,10 @@ const MENUS=[
   ["对象选择","W",()=>setTool("objectSel")],
   ["快速选择","Shift+W",()=>setTool("quickSel")],
   ["魔棒","Shift+W",()=>setTool("wand")],null,
-  ["全选","Ctrl+A",selectAll],["取消选择","Ctrl+D",deselect],
+  ["全选","Ctrl+A",selectAll],["取消选择","Ctrl+D",deselectWithToast],
+  ["重新选择","Ctrl+Shift+D",reselect],
+  ["载入当前图层为选区","Ctrl+点击缩略图",()=>loadLayerAsSelection(activeLayer())],
+  ["快速蒙版","Q",toggleQuickMask],
   ["反选","Ctrl+Shift+I",invertSelection],["羽化选区…","",featherSelection],
   ["扩展选区…","",()=>expandContractSelection(1)],
   ["收缩选区…","",()=>expandContractSelection(-1)],
@@ -2902,13 +3207,17 @@ const MENUS=[
   ["云彩渲染","",FILTERS2.clouds],["镜头光晕","",FILTERS2.lensFlare]]],
  ["视图",[["放大","Ctrl++",()=>setZoom(S.zoom*1.25)],["缩小","Ctrl+-",()=>setZoom(S.zoom/1.25)],
   ["适合屏幕","Ctrl+0",()=>fitZoom()],["实际像素 100%","Ctrl+1",()=>setZoom(1)],
-  ["标尺","",()=>{S.showRulers=!S.showRulers;render();toast(S.showRulers?"显示标尺":"隐藏标尺")}],
-  ["网格","",()=>{S.showGrid=!S.showGrid;render();toast(S.showGrid?"显示网格":"隐藏网格")}],
+  ["显示/隐藏标尺","Ctrl+R",toggleRulers],
+  ["显示/隐藏网格","Ctrl+'",toggleGrid],
+  ["显示/隐藏参考线","Ctrl+;",toggleGuides],
   ["参考线…","",guidesDialog],
+  ["显示/隐藏全部面板","Tab",toggleAllPanels],
+  ["显示/隐藏侧边面板","Shift+Tab",toggleSidePanels],
+  ["切换屏幕模式","F",cycleScreenMode],
   ["对齐参考线","",()=>{S.snapGuides=!S.snapGuides;toast(S.snapGuides?"已开启对齐参考线":"已关闭对齐参考线")}],
   ["录制/停止动作","",toggleActionRecord],["回放动作","",replayAction],
   ["图层板块 显示/隐藏","",()=>togglePanel()]]],
- ["帮助",[["使用帮助 / 快捷键表","F1",helpDialog],["联系作者 QQ 710013903","",contactAuthor],
+ ["帮助",[["使用帮助 / 快捷键表","F1",helpDialog],["快捷键设置…","Ctrl+Alt+Shift+K",shortcutSettingsDialog],["联系作者 QQ 710013903","",contactAuthor],
   ["一键分享","",shareDialog],["后续分期清单","",roadmapDialog],
   ["关于晓寒修图","",aboutDialog]]]];
 function invertSelection(){const mask=new Uint8Array(S.docW*S.docH);
@@ -2960,12 +3269,18 @@ const ACTIONS={undo,redo,savePng:()=>saveImage("png"),saveJpg:()=>saveImage("jpg
  open:()=>$("fileInput").click(),newDoc:newDocDialog,help:helpDialog,share:shareDialog,
  addLayer,dupLayer,mergeDown,selectAll,deselect,fit:()=>fitZoom(),
  zoomIn:()=>setZoom(S.zoom*1.25),zoomOut:()=>setZoom(S.zoom/1.25),
- fillFg:()=>fillSelection(S.fg),delSel:deleteSelection};
+ fillFg:()=>fillSelection(S.fg),delSel:deleteSelection,
+ deselect:deselectWithToast,reselect,quickMask:toggleQuickMask,
+ screenMode:cycleScreenMode,freeTransform:freeTransformDialog,
+ exportAs:exportAsDialog,shortcutSettings:shortcutSettingsDialog};
 document.addEventListener("keydown",e=>{
  const tag=(e.target.tagName||"").toLowerCase();
- if(tag==="input"||tag==="textarea"||tag==="select")return;
- const key=e.key.toLowerCase();
- if(e.key===" "){spaceDown=true;e.preventDefault();return}
+ if(tag==="input"||tag==="textarea"||tag==="select"||e.target.isContentEditable)return;
+ const key=e.key.toLowerCase(),code=e.code||"";
+ if(e.key==="Tab"){e.preventDefault();
+  if(e.shiftKey)toggleSidePanels();else toggleAllPanels();return}
+ if(e.key==="F1"){helpDialog();e.preventDefault();return}
+ if(e.key===" "&&!e.ctrlKey&&!e.metaKey){spaceDown=true;e.preventDefault();return}
  if(e.key==="Enter"&&lassoDraft&&lassoDraft.mode!=="free"){closeLasso();e.preventDefault();return}
  if(e.key==="Enter"&&penDraft){finishPenDraft("open");e.preventDefault();return}
  if(e.key==="Enter"&&pendingCrop){applyCrop(pendingCrop);pendingCrop=null;return}
@@ -2973,37 +3288,61 @@ document.addEventListener("keydown",e=>{
   if(lassoDraft){cancelLasso();toast("已取消套索");return}
   if(penDraft){finishPenDraft(false);toast("已取消路径");return}
   if(perspQuad){perspQuad=null;buildOptions();render();return}
-  pendingCrop=null;deselect();closeModal();render();return}
+  if(S.quickMask){toggleQuickMask();return}
+  pendingCrop=null;deselectWithToast();closeModal();render();return}
  if((key==="backspace")&&lassoDraft&&lassoDraft.mode!=="free"){
   lassoDraft.points.pop();
   if(!lassoDraft.points.length)cancelLasso();else render();
   e.preventDefault();return}
- if(e.altKey&&!e.ctrlKey&&!e.metaKey&&MENU_ALT[key]!==undefined){
+ /* Ctrl / Cmd 组合键（含 Alt/Shift） */
+ if(e.ctrlKey||e.metaKey){
+  let k=key;
+  if(code==="Quote")k="'";else if(code==="Semicolon")k=";";
+  else if(code==="BracketLeft")k="[";else if(code==="BracketRight")k="]";
+  else if(code==="Equal")k="=";else if(code==="Minus")k="-";
+  const combo=(e.altKey?"alt+":"")+(e.shiftKey?"shift+":"")+k;
+  const map={"z":undo,"shift+z":redo,"y":redo,
+   "s":()=>saveImage("png"),"shift+s":saveAsDialog,
+   "alt+shift+w":exportAsDialog,"w":closeDoc,
+   "alt+shift+k":shortcutSettingsDialog,
+   "o":()=>$("fileInput").click(),"n":newDocDialog,
+   "t":freeTransformDialog,
+   "shift+c":copyMerged,"shift+v":pasteInPlace,
+   "x":cutSelection,"c":copySelection,"v":pasteSelection,
+   "shift+n":addLayer,"j":dupLayer,"e":mergeDown,"shift+e":mergeVisible,
+   "alt+g":toggleClip,"g":groupActive,"shift+g":ungroup,
+   "a":selectAll,"d":deselectWithToast,"shift+d":reselect,
+   "shift+i":invertSelection,
+   "l":ADJUST.levels,"m":ADJUST.curve,"u":ADJUST.hsl,
+   "shift+u":ADJUST.bw,"i":ADJUST.invert,
+   "]":()=>moveLayer(1),"[":()=>moveLayer(-1),
+   "r":toggleRulers,"'":toggleGrid,";":toggleGuides,
+   "0":()=>fitZoom(),"1":()=>setZoom(1),
+   "=":()=>setZoom(S.zoom*1.25),"shift+=":()=>setZoom(S.zoom*1.25),
+   "+":()=>setZoom(S.zoom*1.25),"-":()=>setZoom(S.zoom/1.25),
+   "delete":()=>fillSelection(S.bg),"backspace":()=>fillSelection(S.bg)};
+  if(map[combo]){map[combo]();e.preventDefault()}
+  return}
+ if(e.altKey&&MENU_ALT[key]!==undefined){
   openMenu(MENU_ALT[key]);e.preventDefault();return}
- if(e.shiftKey&&!e.ctrlKey&&!e.metaKey&&TOOL_KEYS[key]){
-  cycleGroup(TOOL_KEYS[key]);e.preventDefault();return}
- if(customKeys[key]&&!e.ctrlKey&&!e.metaKey){const a=ACTIONS[customKeys[key]];
+ if(e.altKey&&(key==="delete"||key==="backspace")){
+  fillSelection(S.fg);e.preventDefault();return}
+ if(key==="delete"||key==="backspace"){deleteSelection();e.preventDefault();return}
+ /* 画笔大小 [ ] / 硬度 Shift+[ ]（用 code 识别，兼容键盘布局） */
+ if(code==="BracketLeft"||key==="["){
+  if(e.shiftKey)brushHardnessStep(-1);else brushSizeStep(-1);
+  e.preventDefault();return}
+ if(code==="BracketRight"||key==="]"){
+  if(e.shiftKey)brushHardnessStep(1);else brushSizeStep(1);
+  e.preventDefault();return}
+ if(e.shiftKey&&TOOL_KEYS[key]){cycleGroup(TOOL_KEYS[key]);e.preventDefault();return}
+ if(customKeys[key]){const a=ACTIONS[customKeys[key]];
   if(a){a();e.preventDefault();return}
   if(TOOL_KEYS[customKeys[key]]){selectGroup(TOOL_KEYS[customKeys[key]]);e.preventDefault();return}}
- if(e.ctrlKey||e.metaKey){
-  const combo=(e.shiftKey?"shift+":"")+key;
-  const map={"z":undo,"y":redo,"shift+z":redo,"s":()=>saveImage("png"),"shift+s":()=>saveImage("jpg"),
-   "o":()=>$("fileInput").click(),"n":newDocDialog,"shift+n":addLayer,"j":dupLayer,"e":mergeDown,
-   "a":selectAll,"d":deselect,"shift+i":invertSelection,"l":ADJUST.levels,"m":ADJUST.curve,
-   "g":groupActive,"shift+g":ungroup,"shift+e":mergeVisible,
-   "x":cutSelection,"c":copySelection,"v":pasteSelection,
-   "]":()=>moveLayer(1),"[":()=>moveLayer(-1),
-   "u":ADJUST.hsl,"shift+u":ADJUST.bw,"i":ADJUST.invert,"0":()=>fitZoom(),"1":()=>setZoom(1),
-   "=":()=>setZoom(S.zoom*1.25),"+":()=>setZoom(S.zoom*1.25),"-":()=>setZoom(S.zoom/1.25),
-   "delete":()=>fillSelection(S.bg),"backspace":()=>fillSelection(S.bg)};
-  if(map[combo]){map[combo]();e.preventDefault()}return}
- if(e.altKey&&(key==="delete"||key==="backspace")){fillSelection(S.fg);e.preventDefault();return}
- if(key==="delete"||key==="backspace"){deleteSelection();e.preventDefault();return}
- if(e.key==="F1"){helpDialog();e.preventDefault();return}
- if(key==="x"){const t=S.fg;setFg(S.bg);setBg(t);return}
- if(key==="d"){setFg("#000000");setBg("#ffffff");return}
- if(key==="["){S.brushSize=Math.max(1,S.brushSize-4);buildOptions();return}
- if(key==="]"){S.brushSize=Math.min(300,S.brushSize+4);buildOptions();return}
+ if(key==="x"){const t=S.fg;setFg(S.bg);setBg(t);toast("已交换前景/背景色");return}
+ if(key==="d"){setFg("#000000");setBg("#ffffff");toast("默认前景/背景色（黑/白）");return}
+ if(key==="q"){toggleQuickMask();return}
+ if(key==="f"){cycleScreenMode();return}
  if(key.startsWith("arrow")){const l=activeLayer();if(!l)return;const step=e.shiftKey?10:1;
   if(key==="arrowleft")l.x-=step;if(key==="arrowright")l.x+=step;
   if(key==="arrowup")l.y-=step;if(key==="arrowdown")l.y+=step;render();e.preventDefault();return}
@@ -3026,7 +3365,7 @@ function customKeyFor(btn){const label=(btn.title||btn.textContent||"").trim();
  <div class="btns"><button onclick="closeModal()">取消</button><button id="ckOk" class="on">绑定</button></div>`);
  $("ckOk").onclick=()=>{const k=$("ckKey").value.toLowerCase().trim();
   if(!/^[a-z0-9]$/.test(k)){toast("请输入单个字母或数字");return}
-  if(TOOL_KEYS[k]||["x","d"].includes(k)){toast("按键 "+k.toUpperCase()+" 已被内置快捷键占用");return}
+  if(TOOL_KEYS[k]||["x","d","q","f"].includes(k)){toast("按键 "+k.toUpperCase()+" 已被内置快捷键占用");return}
   customKeys[k]=$("ckAction").value;saveCustomKeys();closeModal();
   toast("已绑定：按 "+k.toUpperCase()+" 执行")}}
 function customKeysDialog(){const rows=Object.entries(customKeys);
@@ -3042,15 +3381,9 @@ function helpDialog(){showModal(`<h2>晓寒修图 使用帮助</h2>
  <input id="helpSearch" placeholder="搜索帮助…" style="width:100%;margin-bottom:10px">
  <div id="helpBody">
  <p style="margin:8px 0;color:var(--mut)">打开图片：文件菜单 / 拖拽 / 粘贴（Ctrl+V），支持 PNG/JPG/WebP 与 PSD（图层/透明度/混合模式；智能对象、调整图层、图层样式等复杂效果仅保留像素层）。导出 PSD 为基础图层结构。</p>
- <h3 style="margin:12px 0 6px">快捷键表（PS 同款）</h3>
- <table><tr><th>按键</th><th>功能</th><th>按键</th><th>功能</th></tr>
- ${TOOL_GROUPS.map(g=>[g.key+(g.tools.length>1?" / Shift+"+g.key:""),g.tools.map(t=>t[2].replace("工具","")).join("、")])
-  .concat([["X","交换前景/背景"],["D","默认黑白"],["[ ]","画笔大小"],["空格","临时抓手"]]) .reduce((acc,r,i,arr)=>i%2?acc:acc+`<tr><td><kbd>${r[0]}</kbd></td><td>${r[1]}</td><td>${arr[i+1]?`<kbd>${arr[i+1][0]}</kbd>`:""}</td><td>${arr[i+1]?arr[i+1][1]:""}</td></tr>`,"")}
- </table>
- <table style="margin-top:10px"><tr><th>组合键</th><th>功能</th></tr>
- ${[["Ctrl+Z / Ctrl+Y","撤销 / 重做"],["Ctrl+S / Ctrl+Shift+S","保存 PNG / JPG"],["Ctrl+O / Ctrl+N","打开 / 新建"],["Ctrl+Shift+N","新建图层"],["Ctrl+J","复制图层"],["Ctrl+E / Ctrl+Shift+E","向下合并 / 合并可见"],["Ctrl+G / Ctrl+Shift+G","编组 / 取消编组"],["Ctrl+X / Ctrl+C / Ctrl+V","剪切 / 拷贝 / 粘贴选区"],["Ctrl+] / Ctrl+[","上移 / 下移图层"],["Ctrl+A / Ctrl+D","全选 / 取消选择"],["Ctrl+Shift+I","反选"],["Ctrl+L / Ctrl+M / Ctrl+U","色阶 / 曲线 / 色相饱和度"],["Ctrl+I / Ctrl+Shift+U","反相 / 黑白"],["Ctrl+0 / Ctrl+1","适合屏幕 / 100%"],["Ctrl++ / Ctrl+-","放大 / 缩小"],["Alt+Delete","填充前景色"],["Ctrl+Delete","填充背景色"],["Delete","删除选区内容"],["方向键","微移图层（Shift=10px）"],["F1","帮助"],["Esc","取消套索/菜单/选区"],["Enter","闭合多边形/磁性套索"],["Alt+F 等","打开顶部菜单"]]
- .map(r=>`<tr><td><kbd>${r[0]}</kbd></td><td>${r[1]}</td></tr>`).join("")}
- </table>
+ <h3 style="margin:12px 0 6px">快捷键表（PS 2020 同款）</h3>
+ ${shortcutTableHTML()}
+ <p style="margin:10px 0;color:var(--mut)">Ctrl+W 关闭文档、Ctrl+N 新建等为浏览器保留组合键，部分浏览器可能拦截（如直接关标签页），此时请用文件菜单。Ctrl+D 取消选择后蚂蚁线消失，Ctrl+Shift+D 可重新选择。</p>
  <p style="margin:10px 0;color:var(--mut)">工具栏按 PS 分组：长按或右击工具图标弹出子工具菜单，Shift+字母循环组内工具。对象选择/快速选择为本地颜色区域算法；污点修复/内容感知移动为周围像素扩散填充，非 PS 的 AI 模型，复杂背景效果有限。</p>
  <p style="margin:10px 0;color:var(--mut)">图层：上移/下移/置顶/置底按钮或拖拽排序（Ctrl+]/Ctrl+[ 上下移）；向下合并 Ctrl+E、合并可见 Ctrl+Shift+E、拼合图像。图层组：新建组后把图层拖到组上入组、拖到面板空白处移出，组可展开折叠、调可见/透明度/混合、整体移动、合并组；Ctrl+G 编组、Ctrl+Shift+G 取消编组。智能对象：图层面板「转智能/置入智能」，双击智能图层编辑内容（缩放/旋转从原始内容重渲染不损画质、替换内容、导出内容），栅格化后可直接绘画；PSD 导出以「组名/图层」「（智能对象）」名称标识，导入按名称恢复组与智能标识（非 PSD 原生结构）。</p>
  <p style="margin:10px 0;color:var(--mut)">选区：所有选区工具统一蚂蚁线流动边框。选区可填充 Alt+Delete、删除 Delete、反选 Ctrl+Shift+I、羽化/扩展/收缩/变换（选择菜单）、剪切 Ctrl+X、拷贝 Ctrl+C、粘贴 Ctrl+V（粘贴为新图层）；移动工具 Alt+拖动选区内移动选区内容，选框工具拖动选区内移动选区框。</p>
@@ -3061,7 +3394,7 @@ function helpDialog(){showModal(`<h2>晓寒修图 使用帮助</h2>
   document.querySelectorAll("#helpBody tr,#helpBody p").forEach(el=>{
    el.style.display=!q||el.textContent.includes(q)?"":"none"})}}
 function aboutDialog(){showModal(`<h2>关于晓寒修图</h2>
- <p style="line-height:1.9;color:var(--mut)">晓寒修图 HTML 版 v1.0.3<br>PS 风格界面，图层修图、调整、滤镜、PSD 读写，单文件离线可用。<br>作者：韩晓寒 · QQ 710013903</p>
+ <p style="line-height:1.9;color:var(--mut)">晓寒修图 HTML 版 v1.0.4<br>PS 风格界面，图层修图、调整、滤镜、PSD 读写，单文件离线可用。<br>作者：韩晓寒 · QQ 710013903</p>
  <div class="btns"><button onclick="closeModal()">关闭</button></div>`)}
 function contactAuthor(){const qq="710013903";
  if(navigator.clipboard)navigator.clipboard.writeText(qq).catch(()=>{});
@@ -3107,7 +3440,8 @@ function scanDialog(){showModal(`<h2>扫码打开</h2>
      requestAnimationFrame(tick)};tick()}
    else toast("浏览器不支持扫码识别，请粘贴链接");
   }).catch(()=>toast("摄像头不可用（需 https 授权），请粘贴链接"))}}
-const DEV_LOG=[["v1.0.3","2026-12-22","响应式修复：手机竖屏右侧图层板块改为右侧抽屉，常驻「◀ 图层」边签+底部「图层板块」按钮一键展开/收起，首次打开自动展开一次，点 ✕/遮罩收起；平板（641–1100px）图层板块常驻右侧（230px）可收起/展开，画布随之自适应；菜单栏手机换行、选项栏换行可滚、工具栏触控尺寸加大可纵滑；旋转/窗口宽度变化自动适合屏幕；画布双指捏合缩放平移、单指绘画选区；图层行长按拖拽排序/入组（触屏）"],
+const DEV_LOG=[["v1.0.4","2026-12-22","PS 2020 快捷键全表补齐并逐键测试：工具 V/M/L/W/C/B/E/G/P/T/I/J/S/H/Z/U/Y/R/O/A、D 默认色、X 交换、Q 快速蒙版（红色覆盖未选区，画笔加选区/橡皮减选区）、F 屏幕模式三档循环；文件 Ctrl+N/O/S/Shift+S、Ctrl+Alt+Shift+W 导出为（PNG/JPG/WebP/GIF/TIFF/PDF/PSD+质量缩放）、Ctrl+W 关闭、Ctrl+Alt+Shift+K 快捷键设置面板（全表搜索+自定义管理）；编辑 Ctrl+Z/Shift+Z、Ctrl+T 自由变换（缩放/旋转/翻转/移动实时预览，智能对象不损画质）、Ctrl+Shift+C 复制合并、Ctrl+Shift+V 原位粘贴；图层 Ctrl+Shift+N/J/E/Shift+E、Ctrl+Alt+G 剪贴蒙版、Ctrl+G/Shift+G 编组取消、Ctrl+]/[ 前后移；选择 Ctrl+A、Ctrl+D 取消选择（蚂蚁线消失、状态清除）、Ctrl+Shift+I 反选、Ctrl+Shift+D 重新选择、Ctrl+点击图层缩略图载入选区；视图 Ctrl++/0/1、Ctrl+R 标尺、Ctrl+' 网格、Ctrl+; 参考线、Tab 隐藏全部面板、Shift+Tab 侧边面板；画笔 [ ] 大小、Shift+[ ] 硬度、Alt+点击任意位置取色。帮助快捷键表与 PS2020 表一致并可搜索。诚实说明：Ctrl+W/Ctrl+N 等浏览器保留组合键在部分浏览器可能被浏览器拦截"],
+["v1.0.3","2026-12-22","响应式修复：手机竖屏右侧图层板块改为右侧抽屉，常驻「◀ 图层」边签+底部「图层板块」按钮一键展开/收起，首次打开自动展开一次，点 ✕/遮罩收起；平板（641–1100px）图层板块常驻右侧（230px）可收起/展开，画布随之自适应；菜单栏手机换行、选项栏换行可滚、工具栏触控尺寸加大可纵滑；旋转/窗口宽度变化自动适合屏幕；画布双指捏合缩放平移、单指绘画选区；图层行长按拖拽排序/入组（触屏）"],
 ["v1.0.2","2026-12-22","工具栏按 PS 补全 20 组 60+ 工具（长按/右击子工具菜单、Shift+字母循环）：选框四种、套索三种、对象/快速选择/魔棒、裁剪/透视裁剪/切片/画框、吸管/颜色取样/标尺/注释、修复组五工具、画笔组四工具、仿制/图案图章、历史/艺术历史画笔、橡皮三工具、渐变/油漆桶、模糊/锐化/涂抹、减淡/加深/海绵、钢笔组六工具、文字横竖排+蒙版、路径选择/直接选择、形状六种、抓手/旋转视图、缩放；图层上移/下移/置顶/置底/拖拽排序、向下合并/合并可见/拼合；图层组（新建/拖入拖出/展开折叠/可见透明度混合/组移动/合并组/取消编组，Ctrl+G/Shift+Ctrl+G）；智能对象（转换/置入/双击编辑/缩放旋转不损画质/替换内容/栅格化，PSD 以名称标识保留）；选区蚂蚁线流动动画、选区移动/剪切/复制/粘贴/填充/删除/反选/羽化/扩展收缩/变换选区；渐变羽化（选区渐变羽化五方向、渐变工具边缘羽化、图层蒙版添加/删除/蒙版上绘画/蒙版渐变羽化）。另按 PS 完整清单补：关闭/另存/快速导出、GIF 与图层帧动画 GIF、TIFF/PDF 导出、打印、批处理/图像处理器、画板、格式支持说明；选择并遮住/调整边缘、存储/载入选区；链接图层、剪贴蒙版、矢量蒙版、填充图层、调整图层（亮度对比度/色阶/色相饱和度/黑白/反相，非破坏性）、图层样式（投影/内阴影/描边/斜面浮雕/渐变叠加）、锁定、对齐分布、智能滤镜；自然饱和度/色彩平衡/照片滤镜/通道混合器/可选颜色/渐变映射/阈值、自动色调对比度颜色、Camera Raw 基本调整、灰度/CMYK/Lab/索引模式预览；文字字距行距段落对齐、拱形波浪变形、沿路径排字；动感/径向/表面模糊、磨皮、液化、镜头校正、杂色、查找边缘/风/波浪/旋转扭曲、云彩/镜头光晕；标尺/网格/参考线吸附、动作录制回放。诚实说明：对象选择/内容感知为本地颜色区域与扩散填充算法，非 PS 的 AI 模型；PSD 智能对象/图层组以名称标识往返，非原生结构；后续分期：PSB、PDF 打开、RAW 解码、AI 选择主体/内容感知填充、消失点、完整视频时间轴、变量与完整脚本、CMYK/Lab 完整通道、链接智能对象同步（帮助菜单「后续分期清单」）"],
 ["v1.0.1","2026-12-22","新增套索工具（自由/多边形/磁性，L/Shift+L，羽化/消除锯齿，选区填充/删除/反选打通）；修复顶部菜单点击不了（下拉被菜单栏裁剪）：菜单可点击展开、子项可用、点击外部/Esc 关闭、Alt+字母打开"],
 ["v1.0.0","2026-12-22","首版：PS 风格界面、图层/工具/调整/滤镜、PSD 读写、快捷键+自定义、手机端优化、帮助/分享/扫码"]];
